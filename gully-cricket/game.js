@@ -539,6 +539,19 @@
 
   // ---------- OFFSCREEN BACKGROUND CACHE (4 UNIQUE INDIAN MAPS) ----------
   let bgCanvas = null;
+  let nightOverlayCanvas = null;
+  let hutLampGlowCanvas = null;
+  let cachedWindowGlassGrad = null;
+  let cachedBallGrad = null;
+  let cachedNightBallHaloGrad = null;
+  let cachedCloudyGrad = null;
+  let cachedNightVigGrad = null;
+  let cachedRainSkyGrad = null;
+  let cachedDiffBtns = [];
+  let cachedWeatherBtns = [];
+  let auntyPortraitCtx = null;
+  let lastCooldownActive = null;
+  let lastAuntySecsLeft = -1;
   let activeBuildings = [];
   let activeNightWindows = [];
   let activeNightShops = [];
@@ -549,6 +562,81 @@
     return MAPS[id] || MAPS.classic;
   }
 
+  function ensureHutLampGlowSprite() {
+    if (hutLampGlowCanvas) return hutLampGlowCanvas;
+    hutLampGlowCanvas = document.createElement('canvas');
+    hutLampGlowCanvas.width = 260;
+    hutLampGlowCanvas.height = 260;
+    const gctx = hutLampGlowCanvas.getContext('2d');
+    const glow = gctx.createRadialGradient(130, 130, 4, 130, 130, 130);
+    glow.addColorStop(0, 'rgba(255, 224, 125, 0.78)');
+    glow.addColorStop(0.45, 'rgba(251, 146, 60, 0.24)');
+    glow.addColorStop(1, 'rgba(251, 146, 60, 0)');
+    gctx.fillStyle = glow;
+    gctx.beginPath();
+    gctx.arc(130, 130, 130, 0, Math.PI * 2);
+    gctx.fill();
+    return hutLampGlowCanvas;
+  }
+
+  function invalidateWeatherGradients() {
+    cachedCloudyGrad = null;
+    cachedNightVigGrad = null;
+    cachedRainSkyGrad = null;
+  }
+
+  function buildNightOverlayCanvas(map) {
+    nightOverlayCanvas = document.createElement('canvas');
+    nightOverlayCanvas.width = WORLD_W;
+    nightOverlayCanvas.height = WORLD_H;
+    const n = nightOverlayCanvas.getContext('2d');
+
+    // Semi-transparent deep navy night wash over buildings & road (sky is already true navy in bgCanvas!)
+    n.fillStyle = 'rgba(6, 12, 34, 0.42)';
+    n.fillRect(-40, GROUND_Y - 46, WORLD_W + 80, WORLD_H - GROUND_Y + 80);
+    n.fillStyle = 'rgba(8, 16, 48, 0.24)';
+    n.fillRect(-40, -120, WORLD_W + 80, GROUND_Y + 74);
+
+    if (map.id === 'classic') {
+      drawNightLitWindows(n, 0.85, 86);
+    } else if (map.id === 'apartment') {
+      drawNightLitWindows(n, 0.32, 36);
+      drawNightStreetLamps(n, STREET_LAMP_POLES.apartment);
+    } else if (map.id === 'market') {
+      for (let i = 0; i < activeNightShops.length; i++) {
+        const sh = activeNightShops[i];
+        const cx = sh.x + sh.w / 2;
+        const sg = n.createRadialGradient(cx, sh.awningY + 34, 8, cx, sh.awningY + 52, sh.w * 0.58);
+        sg.addColorStop(0, 'rgba(254, 240, 138, 0.22)');
+        sg.addColorStop(0.55, 'rgba(251, 191, 36, 0.08)');
+        sg.addColorStop(1, 'rgba(251, 191, 36, 0)');
+        n.fillStyle = sg;
+        n.beginPath();
+        n.arc(cx, sh.awningY + 52, sh.w * 0.58, 0, Math.PI * 2);
+        n.fill();
+
+        n.fillStyle = 'rgba(254, 243, 199, 0.28)';
+        n.fillRect(sh.x + 12, sh.y + 11, sh.w - 24, 5);
+        n.fillStyle = 'rgba(254, 240, 138, 0.12)';
+        n.fillRect(sh.x, sh.y, sh.w, sh.h);
+      }
+      drawNightLitWindows(n, 0.38, 36);
+      drawNightStreetLamps(n, STREET_LAMP_POLES.market);
+    }
+
+    // Soft warm glow from Aunty's window across all maps at night
+    const aw = map.window;
+    const awx = aw.x + aw.w / 2;
+    const awy = aw.y + aw.h / 2;
+    const ag = n.createRadialGradient(awx, awy, 10, awx, awy, 92);
+    ag.addColorStop(0, 'rgba(254, 240, 138, 0.34)');
+    ag.addColorStop(1, 'rgba(254, 240, 138, 0)');
+    n.fillStyle = ag;
+    n.beginPath();
+    n.arc(awx, awy, 92, 0, Math.PI * 2);
+    n.fill();
+  }
+
   function buildStaticBackground(mapId) {
     const map = MAPS[mapId] || getActiveMap();
     const isNight = state.weather === 'night';
@@ -556,6 +644,7 @@
     activeNightWindows = [];
     activeNightShops = [];
     activeNightHutLamps = [];
+    cachedWindowGlassGrad = null;
     bgCanvas = document.createElement('canvas');
     bgCanvas.width = WORLD_W;
     bgCanvas.height = WORLD_H;
@@ -819,6 +908,14 @@
     const chalk = map.id === 'market' ? '★ BAZAAR XI ★' : map.id === 'village' ? '★ GRAM XI ★' : map.id === 'apartment' ? '★ TOWER XI ★' : '★ GULLY XI ★';
     b.fillText(chalk, 515, GROUND_Y + 31);
     b.restore();
+
+    // Pre-bake static night overlay once per map/mode change (eliminates dozens of gradients/frame!)
+    if (isNight) {
+      buildNightOverlayCanvas(map);
+      if (map.id === 'village') ensureHutLampGlowSprite();
+    } else {
+      nightOverlayCanvas = null;
+    }
   }
 
   function drawClassicScenery(b) {
@@ -1456,7 +1553,6 @@
     matchFinished: false,
 
     // Angry Aunty & Breakable Window event state (3 direct aerial hits = ball confiscated!)
-    windowBroken: false, // Breaks on direct window hit; persists for the match
     auntyHits: 0, // 0..3 direct window hits this match
     auntyTookBall: false, // True on 3rd direct hit (ends match)
     auntyTriggeredThisBall: false,
@@ -1466,7 +1562,6 @@
     eventActive: false,
     eventTimer: 0,
     eventCooldown: 0,
-    eventKind: 'aunty', // 'aunty' | 'window'
     eventDialogue: AUNTY_DIALOGUES[0],
     auntyMoodT: 0,
     resumeModeAfterAunty: 'HIT_FLIGHT',
@@ -1497,7 +1592,6 @@
     flightTimer: 0,
     resultPending: null,
     earnedRunsLive: 0,
-    lastRunCheckpoint: 0,
     hitQuality: null,
     bannerTimer: 0,
     timingTimer: 0,
@@ -1515,8 +1609,7 @@
       runDir: 1,
       runPhase: 0,
       celebrateT: 0,
-      outT: 0,
-      batTrail: []
+      outT: 0
     },
 
     // Bowler
@@ -1574,8 +1667,7 @@
       maxX: 0,
       caughtBy: -1,
       collected: false,
-      trail: [],
-      thrownBack: false
+      trail: []
     },
 
     // VFX particles & floating text
@@ -1593,6 +1685,7 @@
     state.viewH = h;
     canvas.width = Math.floor(w * state.dpr);
     canvas.height = Math.floor(h * state.dpr);
+    invalidateWeatherGradients();
   }
 
   function getBaseScale() {
@@ -1670,10 +1763,12 @@
     if (els.homeSelectedMapLabel) {
       els.homeSelectedMapLabel.textContent = `MAP: ${getActiveMap().name}`;
     }
-    document.querySelectorAll('.seg-btn[data-diff]').forEach((btn) => {
+    const diffBtns = cachedDiffBtns.length ? cachedDiffBtns : document.querySelectorAll('.seg-btn[data-diff]');
+    diffBtns.forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.diff === save.settings.difficulty);
     });
-    document.querySelectorAll('.weather-btn').forEach((btn) => {
+    const weatherBtns = cachedWeatherBtns.length ? cachedWeatherBtns : document.querySelectorAll('.weather-btn');
+    weatherBtns.forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.weather === save.settings.weather);
     });
   }
@@ -2038,7 +2133,6 @@
     state.sixes = 0;
     state.ballHistory = [];
     state.matchFinished = false;
-    state.windowBroken = false; // Fresh intact window for every new match!
     state.auntyHits = 0;
     state.auntyTookBall = false;
     state.shopWarnings = 0;
@@ -2077,7 +2171,6 @@
     state.eventTimer = 0;
     state.auntyHits = 0;
     state.auntyTookBall = false;
-    state.windowBroken = false;
     state.shopWarnings = 0;
     state.shopMatchOver = false;
     state.willEnterShop = false;
@@ -2090,7 +2183,6 @@
     state.batsman.celebrateT = 0;
     state.batsman.outT = 0;
     state.batsman.swinging = false;
-    state.batsman.batTrail = [];
     state.bowler.x = BOWL_START_X;
     resetFielders();
     resetBirds();
@@ -2160,7 +2252,6 @@
     state.hitQuality = null;
     state.resultPending = null;
     state.earnedRunsLive = 0;
-    state.lastRunCheckpoint = 0;
     state.auntyTriggeredThisBall = false;
     state.windowTriggeredThisBall = false;
     state.willEnterShop = false;
@@ -2184,7 +2275,6 @@
     state.batsman.runDir = 1;
     state.batsman.celebrateT = 0;
     state.batsman.outT = 0;
-    state.batsman.batTrail = [];
 
     state.bowler.x = BOWL_START_X;
     state.bowler.y = GROUND_Y;
@@ -2203,7 +2293,6 @@
     state.ball.hitBounces = 0;
     state.ball.caughtBy = -1;
     state.ball.collected = false;
-    state.ball.thrownBack = false;
     state.ball.trail = [];
     state.ball.maxX = 0;
 
@@ -2451,7 +2540,6 @@
     state.windowTriggeredThisBall = true;
     state.auntyTriggeredThisBall = true;
     state.auntyHits = Math.min(3, state.auntyHits + 1);
-    state.windowBroken = true; // Only breaks on direct aerial hits (checked in updateHitBall)
 
     // Score rule: ONLY +3 runs per direct window hit (no separate +10 / +8)
     state.runs += 3;
@@ -2496,9 +2584,9 @@
 
     // Freeze match immediately for 5 seconds!
     state.eventActive = true;
-    state.eventKind = 'window';
     state.eventTimer = AUNTY_EVENT_DURATION;
     state.auntyMoodT = AUNTY_EVENT_DURATION + 1.5;
+    lastAuntySecsLeft = 5;
     if (state.auntyHits === 1) {
       state.eventDialogue = 'HEY! FIRST WARNING! STOP HITTING MY WINDOW!';
     } else if (state.auntyHits === 2) {
@@ -2827,9 +2915,12 @@
       state.eventTimer = Math.max(0, state.eventTimer - dt);
       state.shake = Math.max(0, state.shake - dt * 24);
       const secsLeft = Math.max(1, Math.ceil(state.eventTimer));
-      els.auntyCountdownNum.textContent = String(secsLeft);
+      if (secsLeft !== lastAuntySecsLeft) {
+        lastAuntySecsLeft = secsLeft;
+        els.auntyCountdownNum.textContent = String(secsLeft);
+        els.auntyResumeNote.textContent = state.auntyTookBall ? `Ending match in ${secsLeft}s...` : `Resuming match in ${secsLeft}s...`;
+      }
       els.auntyProgressBar.style.width = `${(state.eventTimer / AUNTY_EVENT_DURATION) * 100}%`;
-      els.auntyResumeNote.textContent = `Resuming match in ${secsLeft}s...`;
       drawAuntyPortrait();
 
       if (state.eventTimer <= 0) {
@@ -2931,8 +3022,11 @@
       bat.swingCooldown = Math.max(0, bat.swingCooldown - dt);
     }
     const isCd = bat.swingCooldown > 0.08;
-    if (els.btnShotGround) els.btnShotGround.classList.toggle('cooldown', isCd);
-    if (els.btnShotLoft) els.btnShotLoft.classList.toggle('cooldown', isCd);
+    if (isCd !== lastCooldownActive) {
+      lastCooldownActive = isCd;
+      if (els.btnShotGround) els.btnShotGround.classList.toggle('cooldown', isCd);
+      if (els.btnShotLoft) els.btnShotLoft.classList.toggle('cooldown', isCd);
+    }
 
     if (bat.swinging) {
       bat.swingT += dt;
@@ -3437,8 +3531,13 @@
     const shakeY = state.shake > 0 ? (Math.random() - 0.5) * state.shake : 0;
 
     // Anchor vertical view to ground/bottom so road never cuts off weirdly!
+    const worldVisibleW = state.viewW / scale;
     const worldVisibleH = state.viewH / scale;
     const camY = WORLD_H - worldVisibleH;
+    const viewMinX = state.camX - 180;
+    const viewMaxX = state.camX + worldVisibleW + 180;
+    const sliceX = Math.max(0, Math.floor(state.camX - 48));
+    const sliceW = Math.min(WORLD_W, Math.ceil(state.camX + worldVisibleW + 48)) - sliceX;
 
     const map = getActiveMap();
 
@@ -3450,33 +3549,49 @@
     ctx.scale(scale, scale);
     ctx.translate(-state.camX + shakeX, -camY + shakeY);
 
-    // 1. Static cached street & houses
-    ctx.drawImage(bgCanvas, 0, 0);
+    // 1. Static cached street & houses (blit visible horizontal slice only)
+    if (sliceW > 0) {
+      ctx.drawImage(bgCanvas, sliceX, 0, sliceW, WORLD_H, sliceX, 0, sliceW, WORLD_H);
+    }
 
-    // 2. Live drifting clouds
-    clouds.forEach(drawCloud);
+    // 2. Live drifting clouds (culled outside viewport)
+    for (let i = 0; i < clouds.length; i++) {
+      const c = clouds[i];
+      if (c.x >= viewMinX && c.x <= viewMaxX) drawCloud(c);
+    }
 
     // 3. Electric drooping wires
     if (map.hasWires) drawWires();
 
-    // 4. Perched & scattering birds
-    birds.forEach(drawBird);
+    // 4. Perched & scattering birds (culled outside viewport)
+    for (let i = 0; i < birds.length; i++) {
+      const bird = birds[i];
+      if (bird.x >= viewMinX && bird.x <= viewMaxX) drawBird(bird);
+    }
 
-    // 5. Spectators on balconies/windows (non-village maps)
+    // 5. Spectators on balconies/windows (non-village maps, culled outside viewport)
     if (map.id !== 'village') {
-      spectators.forEach(drawSpectator);
+      for (let i = 0; i < spectators.length; i++) {
+        const sp = spectators[i];
+        if (sp.x >= viewMinX && sp.x <= viewMaxX) drawSpectator(sp);
+      }
     }
 
     // 5b. Aunty's Building/Hut Window (Aunty is inside the window — never on the road!)
-    drawBreakableWindow(map);
+    if (map.window.x + map.window.w >= viewMinX && map.window.x <= viewMaxX) {
+      drawBreakableWindow(map);
+    }
 
     // 5c. Night background wash, lit windows/shops & streetlamp cones (drawn BEHIND characters so they stay crisp!)
     if (state.weather === 'night') {
-      drawNightWorldOverlay(map);
+      drawNightWorldOverlay(map, sliceX, sliceW, viewMinX, viewMaxX);
     }
 
-    // 6. Map-specific parked vehicles
-    map.vehicles.forEach((vk) => {
+    // 6. Map-specific parked vehicles (culled outside viewport)
+    for (let i = 0; i < map.vehicles.length; i++) {
+      const vk = map.vehicles[i];
+      const prop = PROPS[vk];
+      if (prop && (prop.x < viewMinX || prop.x > viewMaxX)) continue;
       if (vk === 'bike1') drawBicycle(PROPS.bike1, '#ef4444');
       else if (vk === 'scooter') drawScooter(PROPS.scooter);
       else if (vk === 'bike2') drawBicycle(PROPS.bike2, '#2563eb');
@@ -3484,7 +3599,7 @@
       else if (vk === 'car1') drawCar(PROPS.car1, '#ef4444');
       else if (vk === 'car2') drawCar(PROPS.car2, '#f8fafc');
       else if (vk === 'tractor') drawTractor(PROPS.tractor);
-    });
+    }
 
     // 7. Chalk pitch bounce marker & golden sweet-spot guide
     if (save.settings.guide && (state.mode === 'READY' || state.mode === 'RUNUP' || state.mode === 'BOWLED_FLIGHT')) {
@@ -3517,8 +3632,8 @@
     }
 
     // 11. Particles & comic popups
-    drawParticles();
-    drawPopups();
+    drawParticles(viewMinX, viewMaxX);
+    drawPopups(viewMinX, viewMaxX);
 
     // 12. Subtle bright halo around active tennis ball at night so it stays crisp
     if (state.weather === 'night' && state.ball.active) {
@@ -3642,19 +3757,17 @@
     ctx.restore();
   }
 
-  function drawNightWorldOverlay(map) {
-    // Semi-transparent deep navy night wash over buildings & road (sky is already true navy in bgCanvas!)
-    ctx.save();
-    ctx.fillStyle = 'rgba(6, 12, 34, 0.42)';
-    ctx.fillRect(state.camX - 40, GROUND_Y - 46, WORLD_W + 80, WORLD_H - GROUND_Y + 80);
-    ctx.fillStyle = 'rgba(8, 16, 48, 0.24)';
-    ctx.fillRect(state.camX - 40, -120, WORLD_W + 80, GROUND_Y + 74);
-    ctx.restore();
+  function drawNightWorldOverlay(map, sliceX, sliceW, viewMinX, viewMaxX) {
+    // 1. Single blit of pre-baked static night wash, lit windows, shops, streetlamps & Aunty window glow
+    if (nightOverlayCanvas && sliceW > 0) {
+      ctx.drawImage(nightOverlayCanvas, sliceX, 0, sliceW, WORLD_H, sliceX, 0, sliceW, WORLD_H);
+    }
 
-    // Subtle twinkling stars over the night sky
+    // 2. Subtle twinkling stars over the visible night sky
     ctx.save();
     for (let i = 0; i < 36; i++) {
       const sx = (i * 211 + 55) % WORLD_W;
+      if (sx < viewMinX || sx > viewMaxX) continue;
       const sy = 24 + ((i * 53) % 180);
       const tw = 0.4 + 0.6 * Math.abs(Math.sin(state.time * 2.1 + i));
       ctx.globalAlpha = tw * 0.75;
@@ -3665,21 +3778,15 @@
     }
     ctx.restore();
 
-    // ---- MAP-SPECIFIC GROUNDED NIGHT LIGHT SOURCES (NO floating dots in the sky!) ----
+    // 3. Village: warm flickering oil lamps/lanterns using pre-rendered radial glow sprite!
     if (map.id === 'village') {
-      // Village: warm flickering oil lamps/lanterns hanging on the huts!
-      activeNightHutLamps.forEach((lamp, i) => {
+      const glowSprite = ensureHutLampGlowSprite();
+      for (let i = 0; i < activeNightHutLamps.length; i++) {
+        const lamp = activeNightHutLamps[i];
+        if (lamp.x < viewMinX || lamp.x > viewMaxX) continue;
         const flicker = 0.9 + 0.1 * Math.sin(state.time * 9 + i * 2.3);
-        ctx.save();
-        // Warm radial light spilling onto hut wall and mud road
-        const glow = ctx.createRadialGradient(lamp.x, lamp.y, 4, lamp.x, lamp.y, 130 * flicker);
-        glow.addColorStop(0, 'rgba(255, 224, 125, 0.78)');
-        glow.addColorStop(0.45, 'rgba(251, 146, 60, 0.24)');
-        glow.addColorStop(1, 'rgba(251, 146, 60, 0)');
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(lamp.x, lamp.y, 130 * flicker, 0, Math.PI * 2);
-        ctx.fill();
+        const r = 130 * flicker;
+        ctx.drawImage(glowSprite, lamp.x - r, lamp.y - r, r * 2, r * 2);
 
         // Hanging bracket/hook on hut wall
         ctx.strokeStyle = '#1e2433';
@@ -3701,173 +3808,131 @@
         ctx.beginPath();
         ctx.arc(lamp.x, lamp.y + 1, 3, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
-      });
-    } else if (map.id === 'classic') {
-      // Classic Indian Gully: warm lights glowing from the building windows!
-      drawNightLitWindows(0.85, 86);
-    } else if (map.id === 'apartment') {
-      // Apartment Street: subtle/dim light from some windows + main light from grounded streetlamps!
-      drawNightLitWindows(0.32, 36);
-      drawNightStreetLamps(STREET_LAMP_POLES.apartment);
-    } else if (map.id === 'market') {
-      // Market Street: cozy warm shop fronts (not flashy!) + subtle grounded streetlamps!
-      activeNightShops.forEach((sh) => {
-        ctx.save();
-        const cx = sh.x + sh.w / 2;
-        const sg = ctx.createRadialGradient(cx, sh.awningY + 34, 8, cx, sh.awningY + 52, sh.w * 0.58);
-        sg.addColorStop(0, 'rgba(254, 240, 138, 0.22)');
-        sg.addColorStop(0.55, 'rgba(251, 191, 36, 0.08)');
-        sg.addColorStop(1, 'rgba(251, 191, 36, 0)');
-        ctx.fillStyle = sg;
-        ctx.beginPath();
-        ctx.arc(cx, sh.awningY + 52, sh.w * 0.58, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Subtle warm light strip inside top of open shop + gentle interior tint
-        ctx.fillStyle = 'rgba(254, 243, 199, 0.28)';
-        ctx.fillRect(sh.x + 12, sh.y + 11, sh.w - 24, 5);
-        ctx.fillStyle = 'rgba(254, 240, 138, 0.12)';
-        ctx.fillRect(sh.x, sh.y, sh.w, sh.h);
-        ctx.restore();
-      });
-      drawNightLitWindows(0.38, 36);
-      drawNightStreetLamps(STREET_LAMP_POLES.market);
+      }
     }
-
-    // Soft warm glow from Aunty's window across all maps at night
-    const aw = map.window;
-    const awx = aw.x + aw.w / 2;
-    const awy = aw.y + aw.h / 2;
-    ctx.save();
-    const ag = ctx.createRadialGradient(awx, awy, 10, awx, awy, 92);
-    ag.addColorStop(0, 'rgba(254, 240, 138, 0.34)');
-    ag.addColorStop(1, 'rgba(254, 240, 138, 0)');
-    ctx.fillStyle = ag;
-    ctx.beginPath();
-    ctx.arc(awx, awy, 92, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
   }
 
   function drawNightBallHalo() {
+    if (!cachedNightBallHaloGrad) {
+      cachedNightBallHaloGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, 34);
+      cachedNightBallHaloGrad.addColorStop(0, 'rgba(212, 255, 36, 0.52)');
+      cachedNightBallHaloGrad.addColorStop(1, 'rgba(212, 255, 36, 0)');
+    }
     ctx.save();
-    const bg = ctx.createRadialGradient(state.ball.x, state.ball.y, 4, state.ball.x, state.ball.y, 34);
-    bg.addColorStop(0, 'rgba(212, 255, 36, 0.52)');
-    bg.addColorStop(1, 'rgba(212, 255, 36, 0)');
-    ctx.fillStyle = bg;
+    ctx.translate(state.ball.x, state.ball.y);
+    ctx.fillStyle = cachedNightBallHaloGrad;
     ctx.beginPath();
-    ctx.arc(state.ball.x, state.ball.y, 34, 0, Math.PI * 2);
+    ctx.arc(0, 0, 34, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
 
-  function drawNightLitWindows(alphaScale, spillRadius) {
-    ctx.save();
+  function drawNightLitWindows(targetCtx, alphaScale, spillRadius) {
+    targetCtx.save();
     for (let i = 0; i < activeNightWindows.length; i++) {
       const wn = activeNightWindows[i];
       const cx = wn.x + wn.w / 2;
       const cy = wn.y + wn.h / 2;
       const strength = wn.strength * alphaScale;
       // Soft window pane glow
-      ctx.fillStyle = `rgba(254, 240, 138, ${Math.min(0.68, strength * 0.72)})`;
-      ctx.fillRect(wn.x + 2, wn.y + 2, wn.w - 4, wn.h - 4);
+      targetCtx.fillStyle = `rgba(254, 240, 138, ${Math.min(0.68, strength * 0.72)})`;
+      targetCtx.fillRect(wn.x + 2, wn.y + 2, wn.w - 4, wn.h - 4);
       // Warm ambient spill around the lit window
-      const wg = ctx.createRadialGradient(cx, cy, 6, cx, cy, spillRadius);
+      const wg = targetCtx.createRadialGradient(cx, cy, 6, cx, cy, spillRadius);
       wg.addColorStop(0, `rgba(254, 240, 138, ${Math.min(0.45, strength * 0.45)})`);
       wg.addColorStop(1, 'rgba(254, 240, 138, 0)');
-      ctx.fillStyle = wg;
-      ctx.beginPath();
-      ctx.arc(cx, cy, spillRadius, 0, Math.PI * 2);
-      ctx.fill();
+      targetCtx.fillStyle = wg;
+      targetCtx.beginPath();
+      targetCtx.arc(cx, cy, spillRadius, 0, Math.PI * 2);
+      targetCtx.fill();
     }
-    ctx.restore();
+    targetCtx.restore();
   }
 
-  function drawNightStreetLamps(poleXs) {
+  function drawNightStreetLamps(targetCtx, poleXs) {
     if (!poleXs || poleXs.length === 0) return;
-    poleXs.forEach((px) => {
+    for (let i = 0; i < poleXs.length; i++) {
+      const px = poleXs[i];
       const baseY = GROUND_Y - 12;
       const topY = GROUND_Y - 228;
       const lampX = px + 26;
       const lampY = topY + 6;
-      ctx.save();
+      targetCtx.save();
       // Subtle downward warm light cone illuminating sidewalk & road (not flashy!)
-      const cone = ctx.createLinearGradient(lampX, lampY, lampX, GROUND_Y + 75);
+      const cone = targetCtx.createLinearGradient(lampX, lampY, lampX, GROUND_Y + 75);
       cone.addColorStop(0, 'rgba(254, 240, 138, 0.16)');
       cone.addColorStop(0.55, 'rgba(254, 240, 138, 0.06)');
       cone.addColorStop(1, 'rgba(254, 240, 138, 0)');
-      ctx.fillStyle = cone;
-      ctx.beginPath();
-      ctx.moveTo(lampX - 8, lampY + 4);
-      ctx.lineTo(lampX + 8, lampY + 4);
-      ctx.lineTo(lampX + 108, GROUND_Y + 75);
-      ctx.lineTo(lampX - 108, GROUND_Y + 75);
-      ctx.closePath();
-      ctx.fill();
+      targetCtx.fillStyle = cone;
+      targetCtx.beginPath();
+      targetCtx.moveTo(lampX - 8, lampY + 4);
+      targetCtx.lineTo(lampX + 8, lampY + 4);
+      targetCtx.lineTo(lampX + 108, GROUND_Y + 75);
+      targetCtx.lineTo(lampX - 108, GROUND_Y + 75);
+      targetCtx.closePath();
+      targetCtx.fill();
 
       // Grounded steel lamp pole anchored on curb
-      ctx.fillStyle = '#334155';
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2.5;
-      ctx.fillRect(px - 4, topY, 8, baseY - topY);
-      ctx.strokeRect(px - 4, topY, 8, baseY - topY);
+      targetCtx.fillStyle = '#334155';
+      targetCtx.strokeStyle = '#0f172a';
+      targetCtx.lineWidth = 2.5;
+      targetCtx.fillRect(px - 4, topY, 8, baseY - topY);
+      targetCtx.strokeRect(px - 4, topY, 8, baseY - topY);
       // Pole base pedestal
-      ctx.fillStyle = '#475569';
-      ctx.fillRect(px - 9, baseY - 12, 18, 12);
-      ctx.strokeRect(px - 9, baseY - 12, 18, 12);
+      targetCtx.fillStyle = '#475569';
+      targetCtx.fillRect(px - 9, baseY - 12, 18, 12);
+      targetCtx.strokeRect(px - 9, baseY - 12, 18, 12);
       // Curved lamp arm
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 6;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(px, topY + 6);
-      ctx.quadraticCurveTo(px + 8, topY - 14, lampX, lampY);
-      ctx.stroke();
+      targetCtx.strokeStyle = '#334155';
+      targetCtx.lineWidth = 6;
+      targetCtx.lineCap = 'round';
+      targetCtx.beginPath();
+      targetCtx.moveTo(px, topY + 6);
+      targetCtx.quadraticCurveTo(px + 8, topY - 14, lampX, lampY);
+      targetCtx.stroke();
       // Lamp fixture hood & soft glowing bulb
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(lampX - 11, lampY - 5, 22, 7);
-      const bulbGlow = ctx.createRadialGradient(lampX, lampY + 2, 2, lampX, lampY + 2, 28);
+      targetCtx.fillStyle = '#1e293b';
+      targetCtx.fillRect(lampX - 11, lampY - 5, 22, 7);
+      const bulbGlow = targetCtx.createRadialGradient(lampX, lampY + 2, 2, lampX, lampY + 2, 28);
       bulbGlow.addColorStop(0, 'rgba(255, 251, 210, 0.62)');
       bulbGlow.addColorStop(0.55, 'rgba(253, 224, 71, 0.18)');
       bulbGlow.addColorStop(1, 'rgba(253, 224, 71, 0)');
-      ctx.fillStyle = bulbGlow;
-      ctx.beginPath();
-      ctx.arc(lampX, lampY + 2, 28, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.arc(lampX, lampY + 3, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    });
+      targetCtx.fillStyle = bulbGlow;
+      targetCtx.beginPath();
+      targetCtx.arc(lampX, lampY + 2, 28, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.fillStyle = '#fef08a';
+      targetCtx.beginPath();
+      targetCtx.arc(lampX, lampY + 3, 4.5, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.restore();
+    }
   }
 
   function drawWeatherScreenOverlay() {
     if (state.weather === 'cloudy') {
-      ctx.save();
-      const grad = ctx.createLinearGradient(0, 0, 0, state.viewH * 0.65);
-      grad.addColorStop(0, 'rgba(71, 85, 105, 0.28)');
-      grad.addColorStop(1, 'rgba(148, 163, 184, 0.08)');
-      ctx.fillStyle = grad;
+      if (!cachedCloudyGrad) {
+        cachedCloudyGrad = ctx.createLinearGradient(0, 0, 0, state.viewH * 0.65);
+        cachedCloudyGrad.addColorStop(0, 'rgba(71, 85, 105, 0.28)');
+        cachedCloudyGrad.addColorStop(1, 'rgba(148, 163, 184, 0.08)');
+      }
+      ctx.fillStyle = cachedCloudyGrad;
       ctx.fillRect(0, 0, state.viewW, state.viewH);
-      ctx.restore();
     } else if (state.weather === 'night') {
-      // Subtle night vignette around screen edges; core navy overlay + glowing lamps drawn in world space
-      ctx.save();
-      const vig = ctx.createRadialGradient(state.viewW * 0.5, state.viewH * 0.5, Math.min(state.viewW, state.viewH) * 0.32, state.viewW * 0.5, state.viewH * 0.5, Math.max(state.viewW, state.viewH) * 0.72);
-      vig.addColorStop(0, 'rgba(8, 16, 48, 0)');
-      vig.addColorStop(1, 'rgba(5, 10, 32, 0.28)');
-      ctx.fillStyle = vig;
+      if (!cachedNightVigGrad) {
+        cachedNightVigGrad = ctx.createRadialGradient(state.viewW * 0.5, state.viewH * 0.5, Math.min(state.viewW, state.viewH) * 0.32, state.viewW * 0.5, state.viewH * 0.5, Math.max(state.viewW, state.viewH) * 0.72);
+        cachedNightVigGrad.addColorStop(0, 'rgba(8, 16, 48, 0)');
+        cachedNightVigGrad.addColorStop(1, 'rgba(5, 10, 32, 0.28)');
+      }
+      ctx.fillStyle = cachedNightVigGrad;
       ctx.fillRect(0, 0, state.viewW, state.viewH);
-      ctx.restore();
     } else if (state.weather === 'rain') {
-      ctx.save();
-      // Darker overcast sky overlay
-      const skyDark = ctx.createLinearGradient(0, 0, 0, state.viewH);
-      skyDark.addColorStop(0, 'rgba(30, 41, 59, 0.42)');
-      skyDark.addColorStop(1, 'rgba(51, 65, 85, 0.22)');
-      ctx.fillStyle = skyDark;
+      if (!cachedRainSkyGrad) {
+        cachedRainSkyGrad = ctx.createLinearGradient(0, 0, 0, state.viewH);
+        cachedRainSkyGrad.addColorStop(0, 'rgba(30, 41, 59, 0.42)');
+        cachedRainSkyGrad.addColorStop(1, 'rgba(51, 65, 85, 0.22)');
+      }
+      ctx.fillStyle = cachedRainSkyGrad;
       ctx.fillRect(0, 0, state.viewW, state.viewH);
 
       // Diagonal falling rain lines
@@ -3886,7 +3951,6 @@
         ctx.fillStyle = `rgba(255, 255, 255, ${state.lightningFlash * 0.45})`;
         ctx.fillRect(0, 0, state.viewW, state.viewH);
       }
-      ctx.restore();
     }
   }
 
@@ -3927,12 +3991,14 @@
       drawAuntyInWindow(map, win, angry, hits);
 
       if (hits === 0) {
-        // Translucent intact glass sheen so Aunty is clearly visible inside
-        const g = ctx.createLinearGradient(win.x, win.y, win.x + win.w, win.y + win.h);
-        g.addColorStop(0, 'rgba(186, 230, 253, 0.42)');
-        g.addColorStop(0.5, 'rgba(56, 189, 248, 0.28)');
-        g.addColorStop(1, 'rgba(2, 132, 199, 0.36)');
-        ctx.fillStyle = g;
+        // Translucent intact glass sheen (cached per map)
+        if (!cachedWindowGlassGrad) {
+          cachedWindowGlassGrad = ctx.createLinearGradient(win.x, win.y, win.x + win.w, win.y + win.h);
+          cachedWindowGlassGrad.addColorStop(0, 'rgba(186, 230, 253, 0.42)');
+          cachedWindowGlassGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.28)');
+          cachedWindowGlassGrad.addColorStop(1, 'rgba(2, 132, 199, 0.36)');
+        }
+        ctx.fillStyle = cachedWindowGlassGrad;
         ctx.fillRect(win.x, win.y, win.w, win.h);
 
         // White sheen streak
@@ -4152,7 +4218,7 @@
     function drawAuntyPortrait() {
       const pc = els.auntyPortrait;
       if (!pc) return;
-      const p = pc.getContext('2d');
+      const p = auntyPortraitCtx || (auntyPortraitCtx = pc.getContext('2d'));
       const map = getActiveMap();
       const w = pc.width;
       const h = pc.height;
@@ -5112,15 +5178,17 @@
       ctx.restore();
     }
 
-    // Bright Indian fluorescent tennis ball!
+    // Bright Indian fluorescent tennis ball! (cached gradient)
+    if (!cachedBallGrad) {
+      cachedBallGrad = ctx.createRadialGradient(-3, -3, 2, 0, 0, ball.r);
+      cachedBallGrad.addColorStop(0, '#f4ff81');
+      cachedBallGrad.addColorStop(0.7, '#c6ff00');
+      cachedBallGrad.addColorStop(1, '#76b900');
+    }
     ctx.save();
     ctx.translate(ball.x, ball.y);
     ctx.rotate(ball.rot);
-    const grad = ctx.createRadialGradient(-3, -3, 2, 0, 0, ball.r);
-    grad.addColorStop(0, '#f4ff81');
-    grad.addColorStop(0.7, '#c6ff00');
-    grad.addColorStop(1, '#76b900');
-    ctx.fillStyle = grad;
+    ctx.fillStyle = cachedBallGrad;
     ctx.strokeStyle = '#1e2433';
     ctx.lineWidth = 2.4;
     ctx.beginPath();
@@ -5140,40 +5208,49 @@
     ctx.restore();
   }
 
-  function drawParticles() {
-    state.particles.forEach((p) => {
+  function drawParticles(viewMinX, viewMaxX) {
+    const list = state.particles;
+    if (list.length === 0) return;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (p.x < viewMinX || p.x > viewMaxX) continue;
       const a = 1 - p.life / p.maxLife;
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, a);
+      ctx.globalAlpha = a > 0 ? a : 0;
       if (p.kind === 'confetti') {
+        ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.rot);
         ctx.fillStyle = p.color;
         ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.restore();
       } else {
         ctx.fillStyle = p.color;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r * (p.kind === 'dust' ? 1 + (1 - a) * 0.8 : a), 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.restore();
-    });
+    }
+    ctx.globalAlpha = 1;
   }
 
-  function drawPopups() {
-    state.popups.forEach((pop) => {
+  function drawPopups(viewMinX, viewMaxX) {
+    const list = state.popups;
+    if (list.length === 0) return;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#1e2433';
+    for (let i = 0; i < list.length; i++) {
+      const pop = list[i];
+      if (pop.x < viewMinX || pop.x > viewMaxX) continue;
       const a = 1 - pop.life / pop.maxLife;
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, a);
+      ctx.globalAlpha = a > 0 ? a : 0;
       ctx.font = `900 ${pop.size}px "Trebuchet MS", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = '#1e2433';
       ctx.strokeText(pop.text, pop.x, pop.y);
       ctx.fillStyle = pop.color;
       ctx.fillText(pop.text, pop.x, pop.y);
-      ctx.restore();
-    });
+    }
+    ctx.restore();
   }
 
   // ---------- UTILITY ----------
@@ -5373,6 +5450,9 @@
 
   // ---------- BOOT ----------
   function init() {
+    cachedDiffBtns = Array.from(document.querySelectorAll('.seg-btn[data-diff]'));
+    cachedWeatherBtns = Array.from(document.querySelectorAll('.weather-btn'));
+    auntyPortraitCtx = els.auntyPortrait ? els.auntyPortrait.getContext('2d') : null;
     if (!MAPS[save.settings.selectedMap]) save.settings.selectedMap = 'classic';
     if (save.settings.weather !== 'auto' && WEATHER_TYPES.includes(save.settings.weather)) {
       state.weather = save.settings.weather;
