@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#ff7a18" />
+  <meta name="description" content="Gully Cricket — A vibrant 2D cartoon Indian street cricket game built with HTML5 Canvas and vanilla JavaScript." />
+  <title>GULLY CRICKET — Indian Street Cricket</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-shell" class="game-shell">
+    <!-- Full-viewport HTML5 Canvas -->
+    <canvas id="game-canvas" aria-label="Gully Cricket Game Canvas"></canvas>
+
+    <!-- Floating Comic Banner (SIX!, FOUR!, BOWLED!, CAUGHT!, etc.) -->
+    <div id="event-banner" class="event-banner hidden" aria-live="polite">
+      <div id="event-banner-sub" class="event-banner-sub"></div>
+      <div id="event-banner-main" class="event-banner-main">SIX!</div>
+    </div>
+
+    <!-- Subtle Timing Feedback Badge -->
+    <div id="timing-badge" class="timing-badge hidden" aria-live="polite">PERFECT!</div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- HOME SCREEN OVERLAY -->
+    <section id="home-screen" class="screen-overlay home-screen" aria-label="Gully Cricket Home Screen">
+      <div class="home-card">
+        <div class="home-badge">
+          <span class="tricolor-dot s"></span>
+          <span>INDIAN STREET EDITION</span>
+          <span class="tricolor-dot g"></span>
+        </div>
+
+        <div class="logo-wrap">
+          <div class="logo-ball" aria-hidden="true"></div>
+          <h1 class="game-title">
+            <span class="title-top">GULLY</span>
+            <span class="title-bottom">CRICKET</span>
+          </h1>
+          <p class="game-tagline">Narrow Lanes • Big Sixes • Pure Chaos!</p>
+        </div>
+
+        <div class="home-stats-strip">
+          <div class="mini-stat">
+            <span class="mini-stat-label">BEST</span>
+            <span id="home-best-score" class="mini-stat-value">0</span>
+          </div>
+          <div class="mini-stat">
+            <span class="mini-stat-label">WINS</span>
+            <span id="home-wins" class="mini-stat-value">0</span>
+          </div>
+          <div class="mini-stat">
+            <span class="mini-stat-label">SIXES</span>
+            <span id="home-sixes" class="mini-stat-value">0</span>
+          </div>
+        </div>
+
+        <div class="home-actions">
+          <button id="btn-play" class="btn btn-primary btn-play" type="button">
+            <span class="btn-icon" aria-hidden="true">🏏</span>
+            <span>PLAY</span>
+          </button>
+
+          <button id="btn-maps-home" class="btn btn-maps-strip" type="button">
+            <span aria-hidden="true">🗺️</span>
+            <span id="home-selected-map-label">MAP: Classic Indian Gully</span>
+            <span class="strip-change">CHANGE</span>
+          </button>
+
+          <div class="home-grid-btns">
+            <button id="btn-modes" class="btn btn-secondary" type="button">
+              <span class="btn-icon" aria-hidden="true">🎮</span>
+              <span>GAME MODES</span>
+            </button>
+            <button id="btn-howto" class="btn btn-secondary" type="button">
+              <span class="btn-icon" aria-hidden="true">📖</span>
+              <span>HOW TO PLAY</span>
+            </button>
+            <button id="btn-settings" class="btn btn-secondary" type="button">
+              <span class="btn-icon" aria-hidden="true">⚙️</span>
+              <span>SETTINGS</span>
+            </button>
+            <button id="btn-about" class="btn btn-secondary" type="button">
+              <span class="btn-icon" aria-hidden="true">ℹ️</span>
+              <span>ABOUT</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- IN-GAME HUD -->
+    <header id="game-hud" class="game-hud hidden" aria-label="Match Scoreboard">
+      <div class="hud-left">
+        <div class="score-pill">
+          <div class="score-main">
+            <span id="hud-runs" class="hud-runs">0</span><span class="score-slash">/</span><span id="hud-wickets" class="hud-wickets">0</span>
+          </div>
+          <div class="score-meta">
+            <span>OV <strong id="hud-overs">0.0</strong>/2.0</span>
+            <span class="dot-sep">•</span>
+            <span id="hud-crr">RR 0.0</span>
+          </div>
+        </div>
+
+        <div class="target-pill">
+          <div class="target-row">
+            <span class="target-label">TARGET</span>
+            <strong id="hud-target">24</strong>
+          </div>
+          <div id="hud-equation" class="target-eq">Need 24 in 12 balls</div>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div class="hud-chips-row">
+          <div id="hud-map-chip" class="map-chip">Classic Gully</div>
+          <div id="hud-weather-chip" class="weather-chip">☀️ SUNNY</div>
+          <div id="hud-delivery-chip" class="delivery-chip">READY</div>
+        </div>
+        <div id="hud-over-balls" class="over-balls" aria-label="Current Over Balls"></div>
+      </div>
+
+      <div class="hud-right">
+        <button id="btn-sound-quick" class="hud-icon-btn" type="button" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
+        <button id="btn-pause" class="hud-icon-btn" type="button" title="Pause Game" aria-label="Pause Game">⏸</button>
+      </div>
+    </header>
+
+    <!-- GAMEPLAY CONTROLS -->
+    <div id="game-controls" class="game-controls hidden">
+      <div id="controls-hint" class="controls-hint">
+        <span class="keycap">←</span> / <span class="keycap">A</span> Ground &nbsp;•&nbsp; <span class="keycap">→</span> / <span class="keycap">SPACE</span> Loft
+      </div>
+      <div class="shot-buttons" role="group" aria-label="Batting Shots">
+        <button id="btn-shot-ground" class="bat-btn bat-btn-ground" type="button" aria-label="Ground Shot">
+          <span class="bat-btn-icon" aria-hidden="true">🏏</span>
+          <span class="bat-btn-text">GROUND</span>
+          <span class="bat-btn-sub">← / A</span>
+        </button>
+        <button id="btn-shot-loft" class="bat-btn bat-btn-loft" type="button" aria-label="Lofted Shot">
+          <span class="bat-btn-icon" aria-hidden="true">🚀</span>
+          <span class="bat-btn-text">LOFT</span>
+          <span class="bat-btn-sub">→ / SPACE</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- GAME MODES MODAL -->
+    <div id="modal-modes" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-modes-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="modal-modes-title">GAME MODES</h2>
+          <button class="modal-close" data-close="modal-modes" type="button" aria-label="Close">✕</button>
+        </div>
+        <div class="modal-body mode-list">
+          <button id="mode-quick" class="mode-card mode-active" type="button">
+            <div class="mode-icon">⚡</div>
+            <div class="mode-info">
+              <div class="mode-name-row">
+                <strong>Quick Match</strong>
+                <span class="badge badge-live">PLAYABLE</span>
+              </div>
+              <p>2 Overs • 3 Wickets • Chase the neighbourhood target to rule the gully!</p>
+            </div>
+            <span class="mode-arrow">▶</span>
+          </button>
+
+          <button id="mode-practice" class="mode-card mode-soon" type="button">
+            <div class="mode-icon">🎯</div>
+            <div class="mode-info">
+              <div class="mode-name-row">
+                <strong>Practice Mode</strong>
+                <span class="badge badge-soon">COMING SOON</span>
+              </div>
+              <p>Unlimited tennis balls in the lane to sharpen your perfect timing.</p>
+            </div>
+          </button>
+
+          <button id="mode-challenge" class="mode-card mode-soon" type="button">
+            <div class="mode-icon">🔥</div>
+            <div class="mode-info">
+              <div class="mode-name-row">
+                <strong>Challenge Mode</strong>
+                <span class="badge badge-soon">COMING SOON</span>
+              </div>
+              <p>Beat crazy gully rules — One-tip One-hand, Roof-six & Super Overs!</p>
+            </div>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- HOW TO PLAY MODAL -->
+    <div id="modal-howto" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-howto-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="modal-howto-title">HOW TO PLAY</h2>
+          <button class="modal-close" data-close="modal-howto" type="button" aria-label="Close">✕</button>
+        </div>
+        <div class="modal-body howto-body">
+          <div class="howto-step">
+            <span class="step-num">1</span>
+            <div>
+              <strong>Watch the Pitch Ring</strong>
+              <p>The bowler sends fast, good-length, yorker, slower, and bouncer balls. A chalk ring shows where the ball will bounce!</p>
+            </div>
+          </div>
+          <div class="howto-step">
+            <span class="step-num">2</span>
+            <div>
+              <strong>Choose Ground or Lofted Shot</strong>
+              <p>Use <strong>GROUND</strong> (<kbd>←</kbd> / <kbd>A</kbd>) for fast turf drives along the lane, or <strong>LOFT</strong> (<kbd>→</kbd> / <kbd>D</kbd> / <kbd>SPACE</kbd>) to launch sixes over roofs! Tap the left or right side of the screen on touch devices.</p>
+            </div>
+          </div>
+          <div class="howto-step">
+            <span class="step-num">3</span>
+            <div>
+              <strong>Score Big &amp; Avoid Outs</strong>
+              <p><strong>PERFECT timing</strong> smashes <strong>4s</strong> and <strong>6s</strong> over balconies and wires! Too early/late risks a lob that fielders can <strong>CATCH</strong>. Miss a straight ball and get <strong>BOWLED!</strong></p>
+            </div>
+          </div>
+          <div class="howto-step">
+            <span class="step-num">4</span>
+            <div>
+              <strong>Gully Hazards, Aunty's Window &amp; Market Shops!</strong>
+              <p>A direct hit on <strong>Aunty's Window</strong> adds <strong>+3 runs</strong> (3rd hit ends the match). In <strong>Market Street</strong>, open shops have a <strong>20% chance</strong> of catching your hit (only <strong>5%</strong> on <strong>PERFECT</strong> timing) — <strong>no score</strong>, max <strong>2 warnings</strong>!</p>
+            </div>
+          </div>
+          <div class="modal-footer-center">
+            <button class="btn btn-primary" data-close="modal-howto" type="button">GOT IT!</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SETTINGS MODAL -->
+    <div id="modal-settings" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-settings-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="modal-settings-title">SETTINGS</h2>
+          <button class="modal-close" data-close="modal-settings" type="button" aria-label="Close">✕</button>
+        </div>
+        <div class="modal-body settings-list">
+          <div class="setting-row">
+            <div>
+              <strong>Sound Effects</strong>
+              <small>Bat cracks, stumps, glass break &amp; aunty shouts</small>
+            </div>
+            <label class="switch">
+              <input id="opt-sfx" type="checkbox" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <strong>Crowd Ambience &amp; Laughter</strong>
+              <small>Cheers on 4s/6s &amp; laughter during aunty events</small>
+            </div>
+            <label class="switch">
+              <input id="opt-crowd" type="checkbox" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <strong>Timing &amp; Pitch Guide</strong>
+              <small>Show golden swing zone &amp; bounce ring</small>
+            </div>
+            <label class="switch">
+              <input id="opt-guide" type="checkbox" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <strong>Mobile Vibration</strong>
+              <small>Haptic bump on hits &amp; wickets</small>
+            </div>
+            <label class="switch">
+              <input id="opt-vibrate" type="checkbox" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row setting-col">
+            <div>
+              <strong>Weather &amp; Time of Day</strong>
+              <small>Purely visual — Sunny, Cloudy, Rainy, Night, or random each match</small>
+            </div>
+            <div class="segmented segmented-weather" role="radiogroup" aria-label="Weather and Time of Day">
+              <button class="seg-btn weather-btn active" data-weather="auto" type="button">Random</button>
+              <button class="seg-btn weather-btn" data-weather="sunny" type="button">Sunny</button>
+              <button class="seg-btn weather-btn" data-weather="cloudy" type="button">Cloudy</button>
+              <button class="seg-btn weather-btn" data-weather="rain" type="button">Rain</button>
+              <button class="seg-btn weather-btn" data-weather="night" type="button">Night</button>
+            </div>
+          </div>
+
+          <div class="setting-row setting-col">
+            <div>
+              <strong>Difficulty</strong>
+              <small>Changes bowler speed, variations &amp; target score</small>
+            </div>
+            <div class="segmented" role="radiogroup" aria-label="Difficulty">
+              <button class="seg-btn" data-diff="rookie" type="button">Rookie</button>
+              <button class="seg-btn active" data-diff="pro" type="button">Gully Pro</button>
+              <button class="seg-btn" data-diff="legend" type="button">Legend</button>
+            </div>
+          </div>
+
+          <div class="setting-row danger-zone">
+            <div>
+              <strong>Local Stats</strong>
+              <small>Clear saved high score &amp; match history</small>
+            </div>
+            <button id="btn-reset-stats" class="btn btn-danger-sm" type="button">RESET</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ABOUT MODAL -->
+    <div id="modal-about" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-about-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="modal-about-title">ABOUT</h2>
+          <button class="modal-close" data-close="modal-about" type="button" aria-label="Close">✕</button>
+        </div>
+        <div class="modal-body about-body">
+          <div class="about-hero">
+            <div class="about-emblem" aria-hidden="true">🏏</div>
+            <div>
+              <h3>GULLY CRICKET <span class="ver-tag">v1.0</span></h3>
+              <p>A 100% free, zero-dependency 2D cartoon Indian street cricket game built purely with HTML5 Canvas, CSS3, Vanilla JS, Web Audio API &amp; LocalStorage.</p>
+            </div>
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat-box">
+              <span id="stat-matches" class="stat-val">0</span>
+              <span class="stat-lbl">Matches</span>
+            </div>
+            <div class="stat-box">
+              <span id="stat-wins" class="stat-val">0</span>
+              <span class="stat-lbl">Wins</span>
+            </div>
+            <div class="stat-box">
+              <span id="stat-runs" class="stat-val">0</span>
+              <span class="stat-lbl">Total Runs</span>
+            </div>
+            <div class="stat-box">
+              <span id="stat-fours" class="stat-val">0</span>
+              <span class="stat-lbl">Total 4s</span>
+            </div>
+            <div class="stat-box">
+              <span id="stat-sixes" class="stat-val">0</span>
+              <span class="stat-lbl">Total 6s</span>
+            </div>
+            <div class="stat-box">
+              <span id="stat-best" class="stat-val">0</span>
+              <span class="stat-lbl">High Score</span>
+            </div>
+          </div>
+
+          <p class="about-note">
+            Every graphic and sound is generated locally in your browser — works completely offline on desktops and Android phones!
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAUSE MODAL -->
+    <div id="modal-pause" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-pause-title">
+      <div class="modal-card modal-compact">
+        <div class="modal-header">
+          <h2 id="modal-pause-title">MATCH PAUSED</h2>
+        </div>
+        <div class="modal-body pause-actions">
+          <button id="btn-resume" class="btn btn-primary" type="button">▶ RESUME</button>
+          <button id="btn-restart-pause" class="btn btn-secondary" type="button">↻ RESTART MATCH</button>
+          <button id="btn-home-pause" class="btn btn-ghost" type="button">⌂ HOME SCREEN</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MAP SELECT MODAL -->
+    <div id="modal-maps" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-maps-title">
+      <div class="modal-card modal-maps-card">
+        <div class="modal-header">
+          <h2 id="modal-maps-title">SELECT YOUR GULLY MAP</h2>
+          <button class="modal-close" data-close="modal-maps" type="button" aria-label="Close">✕</button>
+        </div>
+        <div class="modal-body">
+          <p class="maps-subtitle">Pick your Indian neighbourhood! Watch out for <strong>Angry Aunty</strong> &amp; her breakable window on every map.</p>
+          <div id="map-cards-grid" class="map-cards-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ANGRY AUNTY 5-SECOND INTERRUPTION OVERLAY -->
+    <div id="aunty-overlay" class="aunty-overlay hidden" role="alertdialog" aria-live="assertive" aria-labelledby="aunty-event-title">
+      <div class="aunty-card">
+        <div class="aunty-card-top">
+          <span id="aunty-bonus-pill" class="aunty-bonus-pill">+3 RUNS!</span>
+          <div class="aunty-countdown-ring" aria-label="Seconds remaining">
+            <span id="aunty-countdown-num">5</span>
+          </div>
+        </div>
+
+        <div class="aunty-scene">
+          <div class="aunty-portrait-wrap">
+            <canvas id="aunty-portrait" width="150" height="150" aria-hidden="true"></canvas>
+          </div>
+          <div class="aunty-bubble">
+            <div id="aunty-event-title" class="aunty-event-title">ANGRY AUNTY!</div>
+            <p id="aunty-dialogue" class="aunty-dialogue">"AYY! ENOUGH OF YOUR CRICKET! HOW MANY TIMES HAVE I TOLD YOU?"</p>
+          </div>
+        </div>
+
+        <div class="aunty-progress-track">
+          <div id="aunty-progress-bar" class="aunty-progress-bar"></div>
+        </div>
+        <div id="aunty-resume-note" class="aunty-resume-note">Resuming match in 5s...</div>
+      </div>
+    </div>
+
+    <!-- MATCH RESULT MODAL -->
+    <div id="modal-result" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="result-title">
+      <div class="modal-card result-card">
+        <div id="result-banner" class="result-banner win">
+          <div id="result-emoji" class="result-emoji" aria-hidden="true">🏆</div>
+          <h2 id="result-title">VICTORY!</h2>
+          <p id="result-subtitle">You chased it down in style!</p>
+          <span id="result-highscore-badge" class="new-best-badge hidden">★ NEW HIGH SCORE!</span>
+          <div id="result-map-tag" class="result-map-tag">Classic Indian Gully</div>
+        </div>
+
+        <div class="result-score-box">
+          <div class="rs-main">
+            <span id="res-score">28/1</span>
+            <small id="res-overs">1.4 / 2.0 Overs</small>
+          </div>
+          <div class="rs-vs">VS</div>
+          <div class="rs-target">
+            <span id="res-target">24</span>
+            <small>Target</small>
+          </div>
+        </div>
+
+        <div class="stats-grid result-stats">
+          <div class="stat-box">
+            <span id="res-sr" class="stat-val">0</span>
+            <span class="stat-lbl">Strike Rate</span>
+          </div>
+          <div class="stat-box">
+            <span id="res-fours" class="stat-val">0</span>
+            <span class="stat-lbl">Fours (4s)</span>
+          </div>
+          <div class="stat-box">
+            <span id="res-sixes" class="stat-val">0</span>
+            <span class="stat-lbl">Sixes (6s)</span>
+          </div>
+        </div>
+
+        <div id="res-ball-summary" class="res-ball-summary"></div>
+
+        <div class="result-actions">
+          <button id="btn-play-again" class="btn btn-primary" type="button">🏏 PLAY AGAIN</button>
+          <button id="btn-home-result" class="btn btn-secondary" type="button">⌂ HOME</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
