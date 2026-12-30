@@ -1163,36 +1163,119 @@ kbd {
   margin: 0 18px;
 }
 
+.rotate-tip-btn {
+  display: none;
+  pointer-events: auto;
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  color: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-family: var(--font-display);
+  font-size: 0.6rem;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  box-shadow: 0 2px 0 rgba(15, 23, 42, 0.55);
+  white-space: nowrap;
+}
+
+.rotate-tip-btn:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.55);
+}
+
 /* ============================================================
-   RESPONSIVE TWEAKS
+   RESPONSIVE TWEAKS (ALL PHONES, FOLDABLES, TABLETS & LANDSCAPE)
    ============================================================ */
-@media (max-width: 680px) {
+@media (max-width: 680px) and (orientation: portrait) {
   .game-hud {
-    padding: max(8px, env(safe-area-inset-top)) 8px 6px 8px;
-    gap: 6px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-items: start;
+    gap: 5px 6px;
+    padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) 4px max(6px, env(safe-area-inset-left));
+  }
+  .hud-left {
+    grid-row: 1;
+    grid-column: 1;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 5px;
+    min-width: 0;
   }
   .score-pill {
-    padding: 5px 10px;
-    min-width: 96px;
-    border-radius: 13px;
+    padding: 4px 8px;
+    min-width: 0;
+    flex-shrink: 0;
+    border-radius: 12px;
+    border-width: 2.5px;
   }
-  .score-main { font-size: 1.25rem; }
+  .score-main { font-size: 1.08rem; }
+  .score-slash { font-size: 0.9rem; }
+  .score-meta { font-size: 0.56rem; gap: 3px; white-space: nowrap; }
   .target-pill {
-    padding: 5px 9px;
-    border-radius: 13px;
+    padding: 4px 7px;
+    min-width: 0;
+    max-width: none;
+    border-radius: 12px;
+    border-width: 2.5px;
   }
-  .target-eq { font-size: 0.65rem; }
-  .hud-center {
-    position: fixed;
-    top: 76px;
-    left: 50%;
-    transform: translateX(-50%);
+  .target-label { font-size: 0.54rem; }
+  .target-row { gap: 4px; }
+  .target-row strong { font-size: 0.96rem; }
+  .target-eq { font-size: 0.56rem; margin-top: 1px; }
+  .hud-right {
+    grid-row: 1;
+    grid-column: 2;
+    gap: 4px;
+    flex-shrink: 0;
   }
   .hud-icon-btn {
-    width: 38px;
-    height: 38px;
-    font-size: 0.95rem;
-    border-radius: 11px;
+    width: 34px;
+    height: 34px;
+    font-size: 0.88rem;
+    border-radius: 10px;
+    border-width: 2.5px;
+  }
+  .hud-center {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    position: static;
+    transform: none;
+    gap: 4px;
+    width: 100%;
+  }
+  .hud-chips-row {
+    gap: 4px;
+  }
+  .map-chip,
+  .weather-chip,
+  .delivery-chip {
+    font-size: 0.56rem;
+    padding: 3px 7px;
+    border-width: 2px;
+  }
+  .rotate-tip-btn {
+    display: inline-flex;
+    align-items: center;
+  }
+  .ball-pill {
+    width: 21px;
+    height: 21px;
+    font-size: 0.64rem;
+  }
+  .event-banner {
+    top: 34%;
+  }
+  .event-banner-main {
+    font-size: clamp(2.3rem, 11vw, 3.6rem);
+    -webkit-text-stroke: 4px var(--ink);
+  }
+  .timing-badge {
+    bottom: 112px;
+    font-size: 0.78rem;
   }
   .controls-hint {
     display: none;
@@ -1201,16 +1284,18 @@ kbd {
     justify-content: center;
     padding-left: max(14px, env(safe-area-inset-left));
     padding-right: max(14px, env(safe-area-inset-right));
-    padding-bottom: max(20px, env(safe-area-inset-bottom));
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
   }
   .shot-buttons {
     width: 100%;
     justify-content: space-between;
   }
   .bat-btn {
-    width: 96px;
-    height: 96px;
+    width: 84px;
+    height: 84px;
   }
+  .bat-btn-icon { font-size: 1.35rem; }
+  .bat-btn-text { font-size: 0.8rem; }
   .bat-btn-sub {
     display: none;
   }
@@ -1223,24 +1308,85 @@ kbd {
   }
 }
 
+@media (max-width: 900px) and (orientation: portrait) {
+  .controls-hint { display: none; }
+  .game-controls { justify-content: flex-end; }
+}
+
+@media (max-width: 350px) {
+  .score-main { font-size: 0.98rem; }
+  .score-meta { font-size: 0.52rem; }
+  .target-eq { font-size: 0.52rem; }
+  .hud-icon-btn { width: 31px; height: 31px; font-size: 0.82rem; }
+  .bat-btn { width: 74px; height: 74px; }
+  .bat-btn-icon { font-size: 1.2rem; }
+  .bat-btn-text { font-size: 0.72rem; }
+  .home-grid-btns .btn { font-size: 0.72rem; padding: 9px 6px; }
+}
+
 @media (max-height: 520px) {
-  .home-card {
-    padding: 12px 16px;
+  .game-hud {
+    padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 4px max(10px, env(safe-area-inset-left));
+    gap: 6px;
   }
+  .score-pill {
+    padding: 4px 10px;
+    min-width: 92px;
+    border-radius: 12px;
+  }
+  .score-main { font-size: 1.15rem; }
+  .score-meta { font-size: 0.58rem; }
+  .target-pill { padding: 4px 9px; border-radius: 12px; }
+  .target-row strong { font-size: 1rem; }
+  .target-eq { font-size: 0.6rem; }
+  .map-chip,
+  .weather-chip,
+  .delivery-chip {
+    font-size: 0.56rem;
+    padding: 3px 8px;
+  }
+  .ball-pill { width: 20px; height: 20px; font-size: 0.62rem; }
+  .hud-icon-btn { width: 36px; height: 36px; font-size: 0.92rem; border-radius: 10px; }
+  .controls-hint { display: none; }
+  .game-controls { justify-content: flex-end; }
+  .event-banner { top: 34%; }
+  .event-banner-main { font-size: clamp(2.1rem, 8.5vw, 3.4rem); -webkit-text-stroke: 3.5px var(--ink); }
+  .home-card {
+    padding: 10px 14px 12px;
+    border-radius: 20px;
+  }
+  .home-badge { margin-bottom: 4px; }
+  .logo-wrap { margin: 0 0 6px; }
   .game-title {
     flex-direction: row;
     gap: 10px;
   }
+  .title-top, .title-bottom { font-size: clamp(1.8rem, 6vw, 2.4rem); }
+  .game-tagline { margin-top: 6px; font-size: 0.74rem; }
   .home-stats-strip {
-    margin: 8px 0;
+    margin: 6px 0;
+  }
+  .btn-play { padding: 10px 18px; font-size: 1.1rem; }
+  .btn-maps-strip { padding: 7px 12px; }
+  .home-grid-btns { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .home-grid-btns .btn { padding: 8px 6px; font-size: 0.68rem; }
+  .game-controls {
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
   }
   .bat-btn {
-    width: 78px;
-    height: 78px;
+    width: 72px;
+    height: 72px;
   }
+  .bat-btn-icon { font-size: 1.2rem; }
+  .bat-btn-text { font-size: 0.72rem; }
   .bat-btn-sub {
     display: none;
   }
+  .timing-badge { bottom: 92px; }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .controls-hint { display: none; }
 }
 
 /* ============================================================

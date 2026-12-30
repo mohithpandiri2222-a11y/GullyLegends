@@ -492,6 +492,7 @@
     btnShotLoft: document.getElementById('btn-shot-loft'),
     btnPause: document.getElementById('btn-pause'),
     btnSoundQuick: document.getElementById('btn-sound-quick'),
+    btnRotateLandscape: document.getElementById('btn-rotate-landscape'),
     btnResume: document.getElementById('btn-resume'),
     btnRestartPause: document.getElementById('btn-restart-pause'),
     btnHomePause: document.getElementById('btn-home-pause'),
@@ -1736,16 +1737,26 @@
     invalidateWeatherGradients();
   }
 
+  function isPortraitView() {
+    return state.viewW < state.viewH;
+  }
+
+  function getBottomLiftPx() {
+    if (!isPortraitView()) return 0;
+    // Lift the street/pitch cleanly above the bottom GROUND & LOFT buttons on portrait phones
+    return Math.min(190, Math.max(108, state.viewH * 0.21));
+  }
+
   function getBaseScale() {
-    // On landscape fill vertically smoothly; on portrait zoom slightly out so bowler + batsman stay visible!
     const aspect = state.viewW / state.viewH;
     const hScale = state.viewH / WORLD_H;
     if (aspect < 1.0) {
-      // Portrait phone: show ~860–960 logical width so pitch fits beautifully
-      return Math.max(state.viewW / 910, hScale * 0.62);
+      // Portrait phone/tablet: always fit keeper (122) through bowler start (955) with breathing room!
+      return Math.min(hScale, state.viewW / 900);
     }
     if (aspect < 1.45) {
-      return Math.max(state.viewW / 1080, hScale * 0.85);
+      // Square-ish foldables / tablets: guarantee full pitch width stays visible
+      return Math.min(hScale, state.viewW / 960);
     }
     return hScale;
   }
@@ -3573,14 +3584,22 @@
       targetX = BOUNDARY_X - visibleW * 0.65;
       targetZoom = 0.95;
     } else {
-      // Frame keeper, stumps, batsman, pitch & bowler cleanly!
-      targetX = Math.max(40, 560 - visibleW * 0.52);
+      // Frame keeper, stumps, batsman, pitch & bowler cleanly on every viewport!
+      if (isPortraitView()) {
+        targetX = STUMPS_X - 135;
+      } else {
+        targetX = Math.max(40, 560 - visibleW * 0.52);
+      }
       targetZoom = 1;
     }
 
     const effScale = baseScale * targetZoom;
     const maxCamX = Math.max(0, WORLD_W - state.viewW / effScale);
     targetX = Math.max(0, Math.min(maxCamX, targetX));
+    // Never let the batter or stumps clip off-screen left during active setup/delivery
+    if (state.mode === 'READY' || state.mode === 'RUNUP' || state.mode === 'BOWLED_FLIGHT') {
+      targetX = Math.min(targetX, Math.max(0, STUMPS_X - 65));
+    }
 
     state.camZoom += (targetZoom - state.camZoom) * Math.min(1, dt * 4.5);
     state.camX += (targetX - state.camX) * Math.min(1, dt * 5.2);
@@ -3596,10 +3615,12 @@
     const shakeX = state.shake > 0 ? (Math.random() - 0.5) * state.shake : 0;
     const shakeY = state.shake > 0 ? (Math.random() - 0.5) * state.shake : 0;
 
-    // Anchor vertical view to ground/bottom so road never cuts off weirdly!
+    // Anchor vertical view to ground/bottom; on portrait phones lift road above GROUND/LOFT buttons!
     const worldVisibleW = state.viewW / scale;
     const worldVisibleH = state.viewH / scale;
-    const camY = WORLD_H - worldVisibleH;
+    const bottomLiftPx = getBottomLiftPx();
+    const bottomLiftWorld = bottomLiftPx / scale;
+    const camY = WORLD_H - worldVisibleH + bottomLiftWorld;
     const viewMinX = state.camX - 180;
     const viewMaxX = state.camX + worldVisibleW + 180;
     const sliceX = Math.max(0, Math.floor(state.camX - 48));
@@ -3618,6 +3639,16 @@
     // 1. Static cached street & houses (blit visible horizontal slice only)
     if (sliceW > 0) {
       ctx.drawImage(bgCanvas, sliceX, 0, sliceW, WORLD_H, sliceX, 0, sliceW, WORLD_H);
+    }
+
+    // Seamless road extension beneath bottom buttons on portrait phones
+    if (bottomLiftWorld > 0) {
+      ctx.fillStyle = map.roadBot;
+      ctx.fillRect(viewMinX, WORLD_H - 1, worldVisibleW + 420, bottomLiftWorld + 80);
+      if (state.weather === 'night') {
+        ctx.fillStyle = 'rgba(6, 12, 34, 0.42)';
+        ctx.fillRect(viewMinX, WORLD_H - 1, worldVisibleW + 420, bottomLiftWorld + 80);
+      }
     }
 
     // 2. Live drifting clouds (culled outside viewport)
@@ -5330,6 +5361,25 @@
   // ---------- EVENT BINDINGS ----------
   function bindEvents() {
     window.addEventListener('resize', resize);
+    window.addEventListener('orientationchange', () => setTimeout(resize, 120));
+
+    if (els.btnRotateLandscape) {
+      els.btnRotateLandscape.addEventListener('click', async () => {
+        Sound.click();
+        const root = document.documentElement;
+        try {
+          if (!document.fullscreenElement && root.requestFullscreen) {
+            await root.requestFullscreen();
+          }
+          if (screen.orientation && screen.orientation.lock) {
+            await screen.orientation.lock('landscape');
+            setTimeout(resize, 120);
+            return;
+          }
+        } catch {}
+        showToast('📱 Turn your phone sideways for wide view!');
+      });
+    }
 
     // Home screen buttons
     els.btnPlay.addEventListener('click', openMapSelect);
