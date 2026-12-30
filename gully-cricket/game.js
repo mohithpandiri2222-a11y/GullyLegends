@@ -184,6 +184,7 @@
     car2: { x: 1785, y: GROUND_Y - 2, w: 144, h: 66, shake: 0, cooldown: 0 },
     tractor: { x: 1320, y: GROUND_Y - 2, w: 130, h: 82, shake: 0, cooldown: 0 }
   };
+  const PROP_LIST = Object.values(PROPS);
 
   const POLES = [460, 1040, 1620, 2120];
   const WIRE_ANCHORS_Y = [152, 174, 196];
@@ -258,7 +259,12 @@
       if (ctx.state === 'suspended') {
         ctx.resume().catch(() => {});
       }
-      if (!noiseBuffer && ctx) {
+      return ctx;
+    }
+
+    function ensureNoiseBuffer() {
+      if (!ctx) return null;
+      if (!noiseBuffer) {
         const len = Math.floor(ctx.sampleRate * 1.4);
         noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
         const data = noiseBuffer.getChannelData(0);
@@ -266,7 +272,11 @@
           data[i] = Math.random() * 2 - 1;
         }
       }
-      return ctx;
+      return noiseBuffer;
+    }
+
+    function isReady() {
+      return !!ctx;
     }
 
     function canSfx() {
@@ -297,10 +307,12 @@
     }
 
     function noise(dur, filterFreq, q, vol, type = 'bandpass', delay = 0) {
-      if (!ctx || !noiseBuffer) return;
+      if (!ctx) return;
+      const buf = ensureNoiseBuffer();
+      if (!buf) return;
       const t = ctx.currentTime + delay;
       const src = ctx.createBufferSource();
-      src.buffer = noiseBuffer;
+      src.buffer = buf;
       const filter = ctx.createBiquadFilter();
       filter.type = type;
       filter.frequency.setValueAtTime(filterFreq, t);
@@ -318,6 +330,17 @@
 
     return {
       unlock: ensure,
+      warm() {
+        ensure();
+        ensureNoiseBuffer();
+      },
+      isReady,
+      clickIfReady() {
+        if (ctx && save.settings.sfx) {
+          if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+          tone(560, 760, 0.06, 'triangle', 0.14);
+        }
+      },
       click() {
         if (!canSfx()) return;
         tone(560, 760, 0.06, 'triangle', 0.14);
@@ -451,7 +474,7 @@
 
   // ---------- DOM REFERENCES ----------
   const canvas = document.getElementById('game-canvas');
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false });
 
   const els = {
     homeScreen: document.getElementById('home-screen'),
@@ -539,8 +562,16 @@
 
   // ---------- OFFSCREEN BACKGROUND CACHE (4 UNIQUE INDIAN MAPS) ----------
   let bgCanvas = null;
+  let bgCtx = null;
+  let bgCanvasMapId = null;
+  let bgCanvasIsNight = null;
   let nightOverlayCanvas = null;
+  let nightOverlayCtx = null;
   let hutLampGlowCanvas = null;
+  let mapCardsBuilt = false;
+  const mapCardNodes = new Map();
+  let canvasLeft = 0;
+  let canvasWidth = 1280;
   let cachedWindowGlassGrad = null;
   let cachedBallGrad = null;
   let cachedNightBallHaloGrad = null;
@@ -586,10 +617,15 @@
   }
 
   function buildNightOverlayCanvas(map) {
-    nightOverlayCanvas = document.createElement('canvas');
-    nightOverlayCanvas.width = WORLD_W;
-    nightOverlayCanvas.height = WORLD_H;
-    const n = nightOverlayCanvas.getContext('2d');
+    if (!nightOverlayCanvas) {
+      nightOverlayCanvas = document.createElement('canvas');
+      nightOverlayCanvas.width = WORLD_W;
+      nightOverlayCanvas.height = WORLD_H;
+      nightOverlayCtx = nightOverlayCanvas.getContext('2d');
+    } else {
+      nightOverlayCtx.clearRect(0, 0, WORLD_W, WORLD_H);
+    }
+    const n = nightOverlayCtx;
 
     // Semi-transparent deep navy night wash over buildings & road (sky is already true navy in bgCanvas!)
     n.fillStyle = 'rgba(6, 12, 34, 0.42)';
@@ -637,18 +673,28 @@
     n.fill();
   }
 
-  function buildStaticBackground(mapId) {
+  function buildStaticBackground(mapId, force = false) {
     const map = MAPS[mapId] || getActiveMap();
     const isNight = state.weather === 'night';
+    if (!force && bgCanvas && bgCanvasMapId === map.id && bgCanvasIsNight === isNight) {
+      return;
+    }
     activeBuildings = [];
     activeNightWindows = [];
     activeNightShops = [];
     activeNightHutLamps = [];
     cachedWindowGlassGrad = null;
-    bgCanvas = document.createElement('canvas');
-    bgCanvas.width = WORLD_W;
-    bgCanvas.height = WORLD_H;
-    const b = bgCanvas.getContext('2d');
+    if (!bgCanvas) {
+      bgCanvas = document.createElement('canvas');
+      bgCanvas.width = WORLD_W;
+      bgCanvas.height = WORLD_H;
+      bgCtx = bgCanvas.getContext('2d', { alpha: false });
+    } else {
+      bgCtx.clearRect(0, 0, WORLD_W, WORLD_H);
+    }
+    bgCanvasMapId = map.id;
+    bgCanvasIsNight = isNight;
+    const b = bgCtx;
 
     // Map-specific sky gradient (deep navy sky when Night mode is active)
     const sky = b.createLinearGradient(0, 0, 0, GROUND_Y);
@@ -1678,7 +1724,9 @@
   // ---------- RESIZE & VIEWPORT ----------
   function resize() {
     const rect = canvas.getBoundingClientRect();
-    const w = Math.max(320, Math.floor(rect.width || window.innerWidth));
+    canvasLeft = rect.left;
+    canvasWidth = rect.width || window.innerWidth;
+    const w = Math.max(320, Math.floor(canvasWidth));
     const h = Math.max(320, Math.floor(rect.height || window.innerHeight));
     state.dpr = Math.min(window.devicePixelRatio || 1, 2);
     state.viewW = w;
@@ -1893,28 +1941,31 @@
   }
 
   function openMapSelect() {
-    Sound.unlock();
-    Sound.click();
     renderMapCards();
     els.modalMaps.classList.remove('hidden');
+    if (Sound.isReady()) {
+      Sound.clickIfReady();
+    } else {
+      setTimeout(() => { Sound.warm(); }, 40);
+    }
   }
 
   function selectMap(mapId, rebuildNow = true) {
     if (!MAPS[mapId]) return;
+    const changed = save.settings.selectedMap !== mapId;
     save.settings.selectedMap = mapId;
-    persistSave();
+    if (changed) persistSave();
     updateSettingsUI();
     if (rebuildNow) buildStaticBackground(mapId);
   }
 
-  function renderMapCards() {
-    if (!els.mapCardsGrid) return;
-    els.mapCardsGrid.innerHTML = '';
-    const activeId = getActiveMap().id;
+  function buildMapCards() {
+    if (mapCardsBuilt || !els.mapCardsGrid) return;
+    const frag = document.createDocumentFragment();
     MAP_ORDER.forEach((id) => {
       const map = MAPS[id];
       const card = document.createElement('div');
-      card.className = `map-card${id === activeId ? ' selected' : ''}`;
+      card.className = 'map-card';
       card.dataset.mapId = id;
 
       const previewWrap = document.createElement('div');
@@ -1926,12 +1977,10 @@
       drawMapPreview(pCanvas, map);
       previewWrap.appendChild(pCanvas);
 
-      if (id === activeId) {
-        const badge = document.createElement('span');
-        badge.className = 'map-selected-badge';
-        badge.textContent = '★ SELECTED';
-        previewWrap.appendChild(badge);
-      }
+      const badge = document.createElement('span');
+      badge.className = 'map-selected-badge hidden';
+      badge.textContent = '★ SELECTED';
+      previewWrap.appendChild(badge);
 
       const body = document.createElement('div');
       body.className = 'map-card-body';
@@ -1950,14 +1999,16 @@
       playBtn.textContent = '▶ PLAY';
       playBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        selectMap(id, true);
+        selectMap(id, false);
         startNewMatch(id);
       });
 
       card.addEventListener('click', () => {
         Sound.click();
-        selectMap(id, true);
-        renderMapCards();
+        if (save.settings.selectedMap !== id) {
+          selectMap(id, true);
+          renderMapCards();
+        }
       });
 
       body.appendChild(title);
@@ -1965,7 +2016,21 @@
       body.appendChild(playBtn);
       card.appendChild(previewWrap);
       card.appendChild(body);
-      els.mapCardsGrid.appendChild(card);
+      frag.appendChild(card);
+      mapCardNodes.set(id, { card, badge });
+    });
+    els.mapCardsGrid.appendChild(frag);
+    mapCardsBuilt = true;
+  }
+
+  function renderMapCards() {
+    if (!els.mapCardsGrid) return;
+    if (!mapCardsBuilt) buildMapCards();
+    const activeId = getActiveMap().id;
+    mapCardNodes.forEach((nodes, id) => {
+      const isSelected = id === activeId;
+      nodes.card.classList.toggle('selected', isSelected);
+      nodes.badge.classList.toggle('hidden', !isSelected);
     });
   }
 
@@ -2982,10 +3047,11 @@
     for (let i = 0; i < wireVibes.length; i++) {
       wireVibes[i] = Math.max(0, wireVibes[i] - dt * 2.2);
     }
-    Object.values(PROPS).forEach((p) => {
+    for (let i = 0; i < PROP_LIST.length; i++) {
+      const p = PROP_LIST[i];
       p.shake = Math.max(0, p.shake - dt * 3.5);
       p.cooldown = Math.max(0, p.cooldown - dt);
-    });
+    }
 
     // Ambient clouds
     clouds.forEach((c) => {
@@ -5405,9 +5471,8 @@
     canvas.addEventListener('pointerdown', (e) => {
       if (state.mode !== 'HOME' && state.mode !== 'PAUSED' && state.mode !== 'RESULT' && state.mode !== 'AUNTY_EVENT') {
         e.preventDefault();
-        const rect = canvas.getBoundingClientRect();
-        const relX = e.clientX - rect.left;
-        triggerSwing(relX < rect.width * 0.5 ? 'ground' : 'loft');
+        const relX = e.clientX - canvasLeft;
+        triggerSwing(relX < canvasWidth * 0.5 ? 'ground' : 'loft');
       }
     });
 
@@ -5464,6 +5529,11 @@
     updateStatsUI();
     updateSettingsUI();
     bindEvents();
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(() => buildMapCards(), { timeout: 1200 });
+    } else {
+      setTimeout(() => buildMapCards(), 300);
+    }
     requestAnimationFrame(loop);
   }
 
