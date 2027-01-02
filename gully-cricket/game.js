@@ -23,6 +23,7 @@
   const BALLS_PER_OVER = 6;
   const MAX_BALLS = MAX_OVERS * BALLS_PER_OVER;
   const MAX_WICKETS = 3;
+  const ENDLESS_WICKETS = 10;
   const STORAGE_KEY = 'gully_cricket_save_v1';
   const AUNTY_EVENT_DURATION = 5.0; // Exactly 5-second interruption pause!
 
@@ -213,7 +214,8 @@
       totalRuns: 0,
       totalFours: 0,
       totalSixes: 0,
-      highScore: 0
+      highScore: 0,
+      endlessHighScore: 0
     }
   };
 
@@ -500,6 +502,10 @@
     btnHomeResult: document.getElementById('btn-home-result'),
     btnResetStats: document.getElementById('btn-reset-stats'),
     modeQuick: document.getElementById('mode-quick'),
+    modeEndless: document.getElementById('mode-endless'),
+    modeEndlessBest: document.getElementById('mode-endless-best'),
+    mapsModeQuick: document.getElementById('maps-mode-quick'),
+    mapsModeEndless: document.getElementById('maps-mode-endless'),
     modePractice: document.getElementById('mode-practice'),
     modeChallenge: document.getElementById('mode-challenge'),
     optSfx: document.getElementById('opt-sfx'),
@@ -509,7 +515,9 @@
     hudRuns: document.getElementById('hud-runs'),
     hudWickets: document.getElementById('hud-wickets'),
     hudOvers: document.getElementById('hud-overs'),
+    hudOversMax: document.getElementById('hud-overs-max'),
     hudCrr: document.getElementById('hud-crr'),
+    hudTargetLabel: document.getElementById('hud-target-label'),
     hudTarget: document.getElementById('hud-target'),
     hudEquation: document.getElementById('hud-equation'),
     hudMapChip: document.getElementById('hud-map-chip'),
@@ -525,6 +533,7 @@
     statFours: document.getElementById('stat-fours'),
     statSixes: document.getElementById('stat-sixes'),
     statBest: document.getElementById('stat-best'),
+    statEndlessBest: document.getElementById('stat-endless-best'),
     eventBanner: document.getElementById('event-banner'),
     eventSub: document.getElementById('event-banner-sub'),
     eventMain: document.getElementById('event-banner-main'),
@@ -555,6 +564,7 @@
     resScore: document.getElementById('res-score'),
     resOvers: document.getElementById('res-overs'),
     resTarget: document.getElementById('res-target'),
+    resTargetLabel: document.getElementById('res-target-label'),
     resSr: document.getElementById('res-sr'),
     resFours: document.getElementById('res-fours'),
     resSixes: document.getElementById('res-sixes'),
@@ -770,9 +780,14 @@
       drawMarketScenery(b);
     }
 
-    // Sidewalk / verge strip
+    // Sidewalk / verge strip with 2.5D building contact shadow
     b.fillStyle = map.id === 'village' ? '#84cc16' : map.id === 'apartment' ? '#cbd5e1' : '#e7d7c1';
     b.fillRect(0, GROUND_Y - 46, WORLD_W, 46);
+    const wallAo = b.createLinearGradient(0, GROUND_Y - 46, 0, GROUND_Y - 22);
+    wallAo.addColorStop(0, 'rgba(15, 23, 42, 0.26)');
+    wallAo.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    b.fillStyle = wallAo;
+    b.fillRect(0, GROUND_Y - 46, WORLD_W, 24);
     b.strokeStyle = '#1e2433';
     b.lineWidth = 3;
     b.beginPath();
@@ -799,6 +814,9 @@
       for (let x = 0; x < WORLD_W; x += 52) {
         b.fillStyle = (x / 52) % 2 === 0 ? map.curbA : map.curbB;
         b.fillRect(x, GROUND_Y - 12, 52, 12);
+        // 2.5D top highlight lip on curb step
+        b.fillStyle = 'rgba(255,255,255,0.28)';
+        b.fillRect(x, GROUND_Y - 12, 52, 3);
         b.strokeStyle = '#1e2433';
         b.lineWidth = 2;
         b.strokeRect(x, GROUND_Y - 12, 52, 12);
@@ -813,6 +831,13 @@
     b.fillStyle = roadGrad;
     b.fillRect(0, GROUND_Y, WORLD_W, WORLD_H - GROUND_Y);
 
+    // Grounded 2.5D curb drop shadow onto road edge
+    const curbAo = b.createLinearGradient(0, GROUND_Y, 0, GROUND_Y + 18);
+    curbAo.addColorStop(0, 'rgba(15, 23, 42, 0.36)');
+    curbAo.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    b.fillStyle = curbAo;
+    b.fillRect(0, GROUND_Y, WORLD_W, 18);
+
     // Surface speckles / pebbles
     for (let i = 0; i < 650; i++) {
       const px = (i * 197) % WORLD_W;
@@ -824,13 +849,17 @@
       b.fillRect(px, py, r * 2, r);
     }
 
-    // Pitch strip
-    const pitchGrad = b.createLinearGradient(0, GROUND_Y + 2, 0, GROUND_Y + 56);
+    // Pitch strip with subtle 2.5D bevel & grounded shadow
+    b.fillStyle = 'rgba(15, 23, 42, 0.24)';
+    b.fillRect(150, GROUND_Y + 46, 742, 7);
+    const pitchGrad = b.createLinearGradient(0, GROUND_Y + 2, 0, GROUND_Y + 48);
     pitchGrad.addColorStop(0, map.pitchTop);
     pitchGrad.addColorStop(1, map.pitchBot);
     b.fillStyle = pitchGrad;
     b.fillRect(150, GROUND_Y + 2, 740, 44);
-    b.strokeStyle = 'rgba(255,255,255,0.7)';
+    b.fillStyle = 'rgba(255, 255, 255, 0.2)';
+    b.fillRect(152, GROUND_Y + 4, 736, 6);
+    b.strokeStyle = 'rgba(255,255,255,0.75)';
     b.lineWidth = 4;
     b.strokeRect(150, GROUND_Y + 2, 740, 44);
 
@@ -1019,9 +1048,16 @@
       b.strokeStyle = '#1e2433';
       b.lineWidth = 3.5;
       b.fillRect(tw.x, topY, tw.w, tw.h);
+      // 2.5D side shading & left sunlit bevel
+      b.fillStyle = 'rgba(15, 23, 42, 0.14)';
+      b.fillRect(tw.x + tw.w - 20, topY, 20, tw.h);
+      b.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      b.fillRect(tw.x + 2, topY, 9, tw.h);
       b.strokeRect(tw.x, topY, tw.w, tw.h);
 
-      // Top parapet & tower sign
+      // Top parapet & tower sign with subtle lip shadow
+      b.fillStyle = 'rgba(15, 23, 42, 0.2)';
+      b.fillRect(tw.x, topY + 26, tw.w, 8);
       b.fillStyle = tw.trim;
       b.fillRect(tw.x - 4, topY, tw.w + 8, 26);
       b.strokeRect(tw.x - 4, topY, tw.w + 8, 26);
@@ -1135,13 +1171,25 @@
       b.strokeStyle = '#1e2433';
       b.lineWidth = 3.5;
       b.fillRect(vh.x, topY, vh.w, vh.h);
+      // 2.5D wall side shade & eave drop shadow
+      b.fillStyle = 'rgba(15, 23, 42, 0.14)';
+      b.fillRect(vh.x + vh.w - 18, topY, 18, vh.h);
+      b.fillStyle = 'rgba(15, 23, 42, 0.22)';
+      b.fillRect(vh.x, topY + 6, vh.w, 12);
       b.strokeRect(vh.x, topY, vh.w, vh.h);
-      // Sloped terracotta tiled roof
+      // Sloped terracotta tiled roof (2.5D lit left + shaded right slope!)
       b.fillStyle = vh.roof;
       b.beginPath();
       b.moveTo(vh.x - 22, topY + 6);
       b.lineTo(vh.x + vh.w / 2, topY - 68);
       b.lineTo(vh.x + vh.w + 22, topY + 6);
+      b.closePath();
+      b.fill();
+      b.fillStyle = 'rgba(15, 23, 42, 0.18)';
+      b.beginPath();
+      b.moveTo(vh.x + vh.w / 2, topY - 68);
+      b.lineTo(vh.x + vh.w + 22, topY + 6);
+      b.lineTo(vh.x + vh.w / 2, topY + 6);
       b.closePath();
       b.fill();
       b.stroke();
@@ -1271,20 +1319,28 @@
     const baseY = GROUND_Y - 46;
 
     b.save();
-    // Main facade
+    // Main facade with 2.5D sunlit edge & right-side depth extrusion
     b.fillStyle = bd.color;
     b.strokeStyle = '#1e2433';
     b.lineWidth = 3.5;
     b.fillRect(bd.x, topY, bd.w, bd.h);
+
+    // Subtle left sunlit bevel & deeper right shaded wall edge for 2.5D depth
+    b.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    b.fillRect(bd.x + 2, topY, 9, bd.h);
+    b.fillStyle = 'rgba(15, 23, 42, 0.15)';
+    b.fillRect(bd.x + bd.w - 22, topY, 22, bd.h);
     b.strokeRect(bd.x, topY, bd.w, bd.h);
 
-    // Subtle shaded vertical edge for depth
-    b.fillStyle = 'rgba(15, 23, 42, 0.08)';
-    b.fillRect(bd.x + bd.w - 18, topY, 18, bd.h);
+    // Parapet cornice lip drop shadow
+    b.fillStyle = 'rgba(15, 23, 42, 0.2)';
+    b.fillRect(bd.x, topY + 16, bd.w, 8);
 
     // Decorative parapet cornice
     b.fillStyle = bd.trim;
     b.fillRect(bd.x - 4, topY, bd.w + 8, 16);
+    b.fillStyle = 'rgba(255, 255, 255, 0.2)';
+    b.fillRect(bd.x - 3, topY + 1, bd.w + 6, 4);
     b.strokeRect(bd.x - 4, topY, bd.w + 8, 16);
 
     // Parapet pillar teeth
@@ -1296,10 +1352,14 @@
 
     // Rooftop details
     if (bd.roof === 'tank') {
-      // Classic Indian black/blue rooftop water tank!
+      // Classic Indian black/blue rooftop water tank (2.5D cylindrical highlight!)
       const tx = bd.x + bd.w * 0.65;
       b.fillStyle = '#1e293b';
       b.fillRect(tx - 24, topY - 48, 48, 40);
+      b.fillStyle = 'rgba(148, 163, 184, 0.3)';
+      b.fillRect(tx - 18, topY - 46, 12, 36);
+      b.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      b.fillRect(tx + 12, topY - 46, 10, 36);
       b.strokeRect(tx - 24, topY - 48, 48, 40);
       b.fillStyle = '#334155';
       b.fillRect(tx - 28, topY - 52, 56, 8);
@@ -1375,7 +1435,9 @@
         b.lineTo(wx + winW, wy + winH / 2);
         b.stroke();
 
-        // Small balcony sill awning
+        // Small balcony sill awning + 2.5D cast shadow
+        b.fillStyle = 'rgba(15, 23, 42, 0.2)';
+        b.fillRect(wx - 2, wy + 1, winW + 6, 7);
         b.fillStyle = bd.trim;
         b.fillRect(wx - 6, wy - 7, winW + 12, 8);
         b.strokeRect(wx - 6, wy - 7, winW + 12, 8);
@@ -1590,6 +1652,9 @@
     dpr: 1,
 
     // Match
+    gameMode: 'quick', // 'quick' | 'endless'
+    endlessNewBest: false,
+    endlessBestCelebrated: false,
     runs: 0,
     wickets: 0,
     balls: 0,
@@ -1799,6 +1864,31 @@
     state.timingTimer = 0;
   }
 
+  function isEndless() {
+    return state.gameMode === 'endless';
+  }
+
+  function getMaxWickets() {
+    return isEndless() ? ENDLESS_WICKETS : MAX_WICKETS;
+  }
+
+  function checkLiveEndlessHighScore() {
+    if (!isEndless()) return;
+    const prevBest = Number(save.stats.endlessHighScore) || 0;
+    if (state.runs > prevBest) {
+      save.stats.endlessHighScore = state.runs;
+      state.endlessNewBest = true;
+      persistSave();
+      updateStatsUI();
+      if (prevBest > 0 && !state.endlessBestCelebrated) {
+        state.endlessBestCelebrated = true;
+        Sound.bonusChime();
+        showToast(`★ NEW ENDLESS HIGH SCORE: ${state.runs}!`);
+        addPopup(state.batsman.x, GROUND_Y - 122, '★ NEW BEST!', '#fde047', 26);
+      }
+    }
+  }
+
   function updateStatsUI() {
     const s = save.stats;
     els.homeBest.textContent = s.highScore;
@@ -1811,6 +1901,19 @@
     els.statFours.textContent = s.totalFours;
     els.statSixes.textContent = s.totalSixes;
     els.statBest.textContent = s.highScore;
+    const eBest = Number(s.endlessHighScore) || 0;
+    if (els.statEndlessBest) els.statEndlessBest.textContent = eBest;
+    if (els.modeEndlessBest) els.modeEndlessBest.textContent = `BEST: ${eBest}`;
+    syncModeSwitchUI();
+  }
+
+  function syncModeSwitchUI() {
+    const endless = isEndless();
+    if (els.mapsModeQuick) els.mapsModeQuick.classList.toggle('active', !endless);
+    if (els.mapsModeEndless) {
+      els.mapsModeEndless.classList.toggle('active', endless);
+      els.mapsModeEndless.textContent = `♾️ Endless (10W • Best ${Number(save.stats.endlessHighScore) || 0})`;
+    }
   }
 
   function updateSettingsUI() {
@@ -1892,18 +1995,34 @@
     els.hudRuns.textContent = state.runs;
     els.hudWickets.textContent = state.wickets;
     els.hudOvers.textContent = formatOvers(state.balls);
+    if (els.hudOversMax) els.hudOversMax.classList.toggle('hidden', isEndless());
     const crr = state.balls > 0 ? ((state.runs / state.balls) * 6).toFixed(1) : '0.0';
     els.hudCrr.textContent = `RR ${crr}`;
 
-    els.hudTarget.textContent = state.target;
-    const need = Math.max(0, state.target - state.runs);
-    const ballsLeft = Math.max(0, MAX_BALLS - state.balls);
-    if (need === 0) {
-      els.hudEquation.textContent = 'Target Chased! 🏆';
-    } else if (ballsLeft === 0 || state.wickets >= MAX_WICKETS) {
-      els.hudEquation.textContent = `Short by ${need} run${need === 1 ? '' : 's'}`;
+    if (isEndless()) {
+      const eBest = Number(save.stats.endlessHighScore) || 0;
+      const wLeft = Math.max(0, ENDLESS_WICKETS - state.wickets);
+      if (els.hudTargetLabel) els.hudTargetLabel.textContent = 'BEST';
+      els.hudTarget.textContent = eBest;
+      if (wLeft === 0) {
+        els.hudEquation.textContent = state.endlessNewBest ? 'All Out • ★ New Best!' : 'All Out!';
+      } else if (state.endlessNewBest) {
+        els.hudEquation.textContent = `★ NEW BEST • ${wLeft}w left`;
+      } else {
+        els.hudEquation.textContent = `${wLeft} wicket${wLeft === 1 ? '' : 's'} left`;
+      }
     } else {
-      els.hudEquation.textContent = `Need ${need} in ${ballsLeft} ball${ballsLeft === 1 ? '' : 's'}`;
+      if (els.hudTargetLabel) els.hudTargetLabel.textContent = 'TARGET';
+      els.hudTarget.textContent = state.target;
+      const need = Math.max(0, state.target - state.runs);
+      const ballsLeft = Math.max(0, MAX_BALLS - state.balls);
+      if (need === 0) {
+        els.hudEquation.textContent = 'Target Chased! 🏆';
+      } else if (ballsLeft === 0 || state.wickets >= MAX_WICKETS) {
+        els.hudEquation.textContent = `Short by ${need} run${need === 1 ? '' : 's'}`;
+      } else {
+        els.hudEquation.textContent = `Need ${need} in ${ballsLeft} ball${ballsLeft === 1 ? '' : 's'}`;
+      }
     }
 
     if (els.hudMapChip) els.hudMapChip.textContent = map.shortName;
@@ -1914,11 +2033,13 @@
     els.hudDeliveryChip.textContent = state.deliveryLabel;
 
     // Render current over tracker (6 slots)
-    const overStart = Math.floor(Math.min(state.balls, MAX_BALLS - 1) / BALLS_PER_OVER) * BALLS_PER_OVER;
-    const showStart = (state.balls > 0 && state.balls % BALLS_PER_OVER === 0 && state.mode === 'BALL_RESULT')
+    const isEndOfOver = state.balls > 0 && state.balls % BALLS_PER_OVER === 0 && (state.mode === 'BALL_RESULT' || state.mode === 'WICKET_ANIM');
+    const overStart = isEndOfOver
       ? state.balls - BALLS_PER_OVER
       : Math.floor(state.balls / BALLS_PER_OVER) * BALLS_PER_OVER;
-    const startIdx = state.balls >= MAX_BALLS ? MAX_BALLS - BALLS_PER_OVER : (state.mode === 'BALL_RESULT' ? showStart : overStart);
+    const startIdx = isEndless()
+      ? overStart
+      : (state.balls >= MAX_BALLS ? MAX_BALLS - BALLS_PER_OVER : overStart);
 
     els.hudOverBalls.innerHTML = '';
     for (let i = 0; i < BALLS_PER_OVER; i++) {
@@ -1952,6 +2073,7 @@
   }
 
   function openMapSelect() {
+    syncModeSwitchUI();
     renderMapCards();
     els.modalMaps.classList.remove('hidden');
     if (Sound.isReady()) {
@@ -2219,7 +2341,9 @@
     state.eventTimer = 0;
     state.eventCooldown = 0;
     state.auntyMoodT = 0;
-    state.target = randInt(diff.targetMin, diff.targetMax);
+    state.target = isEndless() ? 0 : randInt(diff.targetMin, diff.targetMax);
+    state.endlessNewBest = false;
+    state.endlessBestCelebrated = false;
     state.particles = [];
     state.popups = [];
     state.hitstop = 0;
@@ -2254,12 +2378,23 @@
     state.ball.active = false;
     state.stumpsBroken = false;
     state.stumpPieces = [];
+    state.hitstop = 0;
+    state.shake = 0;
+    state.pitchRipple = 0;
+    state.particles = [];
+    state.popups = [];
+    for (let i = 0; i < wireVibes.length; i++) wireVibes[i] = 0;
     state.batsman.running = false;
     state.batsman.x = BATSMAN_X;
     state.batsman.celebrateT = 0;
     state.batsman.outT = 0;
     state.batsman.swinging = false;
+    state.batsman.swingCooldown = 0;
     state.bowler.x = BOWL_START_X;
+    state.bowler.y = GROUND_Y;
+    state.bowler.released = false;
+    state.bowler.jumping = false;
+    state.bowler.armAngle = -0.4;
     resetFielders();
     resetBirds();
     resetDog();
@@ -2408,16 +2543,24 @@
   }
 
   // ---------- BATTING INPUT & PHYSICS ----------
+  let groundPressTimer = null;
+  let loftPressTimer = null;
   function triggerSwing(shotType = 'loft') {
     if (state.mode === 'HOME' || state.mode === 'PAUSED' || state.mode === 'INNINGS_END' || state.mode === 'RESULT' || state.mode === 'AUNTY_EVENT') return;
     Sound.unlock();
 
     const kind = shotType === 'ground' ? 'ground' : 'loft';
-    // Press animation on the matching shot button
+    // Press animation on the matching shot button (clear previous timer so rapid taps don't cut it short)
     const activeBtn = kind === 'ground' ? els.btnShotGround : els.btnShotLoft;
     if (activeBtn) {
       activeBtn.classList.add('pressed');
-      setTimeout(() => activeBtn.classList.remove('pressed'), 120);
+      if (kind === 'ground') {
+        clearTimeout(groundPressTimer);
+        groundPressTimer = setTimeout(() => activeBtn.classList.remove('pressed'), 120);
+      } else {
+        clearTimeout(loftPressTimer);
+        loftPressTimer = setTimeout(() => activeBtn.classList.remove('pressed'), 120);
+      }
     }
 
     const b = state.batsman;
@@ -2619,6 +2762,7 @@
 
     // Score rule: ONLY +3 runs per direct window hit (no separate +10 / +8)
     state.runs += 3;
+    checkLiveEndlessHighScore();
     state.balls += 1;
     state.ballHistory.push('3★');
     state.bonusRunsThisBall = 0;
@@ -2648,7 +2792,9 @@
     triggerCrowdMood(isThirdHit ? 'sad' : 'cheer');
     vibrate(isThirdHit ? [80, 40, 120] : [65, 35, 85]);
 
-    const matchEnded = isThirdHit || state.runs >= state.target || state.balls >= MAX_BALLS;
+    const matchEnded = isEndless()
+      ? isThirdHit
+      : (isThirdHit || state.runs >= state.target || state.balls >= MAX_BALLS);
     if (matchEnded) {
       state.matchFinished = true;
       state.resumeModeAfterAunty = 'INNINGS_END';
@@ -2720,7 +2866,7 @@
     } else {
       showEventBanner('NO RUN', `IN ${shopName}! WARNING ${state.shopWarnings}/2`, 'dot');
       showToast(`⚠️ Ball entered ${shopName}! Warning ${state.shopWarnings}/2 — No score.`);
-      if (state.balls >= MAX_BALLS) {
+      if (!isEndless() && state.balls >= MAX_BALLS) {
         state.matchFinished = true;
         state.mode = 'INNINGS_END';
         state.timer = 1.85;
@@ -2769,6 +2915,7 @@
       // Bonus runs were already added immediately to state.runs during the interruption;
       // now add ONLY the normal cricket runs so there is NEVER duplicate scoring!
       state.runs += outcome.runs;
+      checkLiveEndlessHighScore();
       state.ballHistory.push(bonus > 0 ? `${totalForBall}★` : String(outcome.runs));
       if (outcome.runs === 6) {
         state.sixes += 1;
@@ -2798,9 +2945,9 @@
     state.batsman.running = false;
     updateHUD();
 
-    const won = state.runs >= state.target;
-    const lostByWickets = state.wickets >= MAX_WICKETS;
-    const outOfBalls = state.balls >= MAX_BALLS;
+    const won = !isEndless() && state.runs >= state.target;
+    const lostByWickets = state.wickets >= getMaxWickets();
+    const outOfBalls = !isEndless() && state.balls >= MAX_BALLS;
 
     if (won || lostByWickets || outOfBalls) {
       state.matchFinished = true;
@@ -2813,16 +2960,24 @@
   }
 
   function finishMatch() {
-    const won = state.runs >= state.target;
-    const tied = state.runs === state.target - 1;
-    const isNewBest = state.runs > save.stats.highScore;
+    const endless = isEndless();
+    const won = !endless && state.runs >= state.target;
+    const tied = !endless && state.runs === state.target - 1;
+    let isNewBest = false;
+
+    if (endless) {
+      checkLiveEndlessHighScore();
+      isNewBest = state.endlessNewBest;
+    } else {
+      isNewBest = state.runs > save.stats.highScore;
+      if (isNewBest) save.stats.highScore = state.runs;
+    }
 
     save.stats.matches += 1;
     if (won) save.stats.wins += 1;
     save.stats.totalRuns += state.runs;
     save.stats.totalFours += state.fours;
     save.stats.totalSixes += state.sixes;
-    if (isNewBest) save.stats.highScore = state.runs;
     persistSave();
     updateStatsUI();
 
@@ -2838,6 +2993,22 @@
       els.resultTitle.textContent = 'MATCH OVER!';
       els.resultSubtitle.textContent = `Ball went into the open shops twice (2 warnings)! Final score: ${state.runs}/${state.wickets}`;
       Sound.defeat();
+    } else if (endless) {
+      if (isNewBest) {
+        els.resultBanner.className = 'result-banner win';
+        els.resultEmoji.textContent = '👑';
+        els.resultTitle.textContent = 'NEW HIGH SCORE!';
+        els.resultSubtitle.textContent = `Endless record smashed! ${state.runs}/${state.wickets} in ${formatOvers(state.balls)} overs!`;
+        Sound.victory();
+        const vScale = getBaseScale() * state.camZoom;
+        spawnConfetti(state.camX + (state.viewW / vScale) * 0.5, GROUND_Y - 260, 60);
+      } else {
+        els.resultBanner.className = 'result-banner tie';
+        els.resultEmoji.textContent = '♾️';
+        els.resultTitle.textContent = 'INNINGS OVER!';
+        els.resultSubtitle.textContent = `All out in Endless Mode! Final score: ${state.runs}/${state.wickets} (${formatOvers(state.balls)} overs)`;
+        Sound.cheer(1.0);
+      }
     } else if (won) {
       els.resultBanner.className = 'result-banner win';
       els.resultEmoji.textContent = '🏆';
@@ -2845,7 +3016,8 @@
       const wicketsLeft = MAX_WICKETS - state.wickets;
       els.resultSubtitle.textContent = `You won with ${wicketsLeft} wicket${wicketsLeft === 1 ? '' : 's'} left! King of the Gully!`;
       Sound.victory();
-      spawnConfetti(state.camX + state.viewW * 0.5, state.camY + 100, 60);
+      const vScale = getBaseScale() * state.camZoom;
+      spawnConfetti(state.camX + (state.viewW / vScale) * 0.5, GROUND_Y - 260, 60);
     } else if (tied) {
       els.resultBanner.className = 'result-banner tie';
       els.resultEmoji.textContent = '🤝';
@@ -2864,10 +3036,11 @@
     }
 
     els.resultBestBadge.classList.toggle('hidden', !isNewBest);
-    if (els.resultMapTag) els.resultMapTag.textContent = `Map: ${getActiveMap().name}`;
+    if (els.resultMapTag) els.resultMapTag.textContent = `${endless ? 'Endless (10W)' : 'Quick Match'} • ${getActiveMap().name}`;
     els.resScore.textContent = `${state.runs}/${state.wickets}`;
-    els.resOvers.textContent = `${formatOvers(state.balls)} / ${MAX_OVERS}.0 Overs`;
-    els.resTarget.textContent = state.target;
+    els.resOvers.textContent = endless ? `${formatOvers(state.balls)} Overs` : `${formatOvers(state.balls)} / ${MAX_OVERS}.0 Overs`;
+    els.resTarget.textContent = endless ? (Number(save.stats.endlessHighScore) || 0) : state.target;
+    if (els.resTargetLabel) els.resTargetLabel.textContent = endless ? 'Best' : 'Target';
     const sr = state.balls > 0 ? Math.round((state.runs / state.balls) * 100) : 0;
     els.resSr.textContent = sr;
     els.resFours.textContent = state.fours;
@@ -3235,6 +3408,7 @@
   function updateBowledBall(dt) {
     const ball = state.ball;
     state.flightTimer += dt;
+    const prevBallX = ball.x;
 
     ball.vy += GRAVITY * dt;
     ball.x += ball.vx * dt;
@@ -3266,8 +3440,8 @@
       }
     }
 
-    // Check bowled against stumps!
-    if (!ball.hit && ball.x <= STUMPS_X + 6 && ball.x >= STUMPS_X - 18) {
+    // Check bowled against stumps (segment crossing prevents tunneling on frame drops!)
+    if (!ball.hit && prevBallX >= STUMPS_X - 18 && ball.x <= STUMPS_X + 6) {
       if (ball.y >= GROUND_Y - STUMP_H - ball.r + 3 && ball.y <= GROUND_Y) {
         ball.active = false;
         triggerBowledOut();
@@ -3328,6 +3502,7 @@
       !state.eventActive &&
       state.eventCooldown <= 0 &&
       ball.x >= 520 &&
+      (ball.y >= GROUND_Y - 135 || ball.x >= BOUNDARY_X - 90) &&
       activeNightShops.length > 0
     ) {
       const hitShop = activeNightShops.find((sh) => ball.x >= sh.x && ball.x <= sh.x + sh.w) || activeNightShops.reduce((best, sh) => {
@@ -3651,10 +3826,11 @@
       }
     }
 
-    // 2. Live drifting clouds (culled outside viewport)
+    // 2. Live drifting clouds with subtle 2.5D parallax depth
     for (let i = 0; i < clouds.length; i++) {
       const c = clouds[i];
-      if (c.x >= viewMinX && c.x <= viewMaxX) drawCloud(c);
+      const px = c.x + state.camX * 0.42;
+      if (px >= viewMinX - 120 && px <= viewMaxX + 120) drawCloud(c, px);
     }
 
     // 3. Electric drooping wires
@@ -4448,10 +4624,15 @@
 
       ctx.strokeStyle = '#1e2433';
       ctx.lineWidth = 3;
-      // Car body
+      // Car body with 2.5D glossy top sheen & shaded lower skirt
       ctx.fillStyle = color;
       roundRect(ctx, -64, -36, 128, 28, 10);
       ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+      ctx.fillRect(-56, -33, 112, 6);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+      ctx.fillRect(-60, -16, 120, 7);
+      roundRect(ctx, -64, -36, 128, 28, 10);
       ctx.stroke();
       // Roof cabin
       ctx.beginPath();
@@ -4529,11 +4710,20 @@
       ctx.restore();
     }
 
-  function drawCloud(c) {
+  function drawCloud(c, drawX = c.x) {
     ctx.save();
-    ctx.translate(c.x, c.y);
+    ctx.translate(drawX, c.y);
     ctx.scale(c.s, c.s);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    // Soft underside shadow for 2.5D cloud volume
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.34)';
+    ctx.beginPath();
+    ctx.arc(2, 6, 25, 0, Math.PI * 2);
+    ctx.arc(26, -1, 29, 0, Math.PI * 2);
+    ctx.arc(55, 5, 23, 0, Math.PI * 2);
+    ctx.arc(72, 14, 17, 0, Math.PI * 2);
+    ctx.arc(-18, 14, 17, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
     ctx.beginPath();
     ctx.arc(0, 0, 26, 0, Math.PI * 2);
     ctx.arc(24, -8, 30, 0, Math.PI * 2);
@@ -4674,7 +4864,7 @@
       ctx.fill();
     });
 
-    // Teal Indian scooter body
+    // Teal Indian scooter body with glossy 2.5D highlight
     ctx.fillStyle = '#14b8a6';
     ctx.beginPath();
     ctx.moveTo(-40, -18);
@@ -4689,6 +4879,8 @@
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.fillRect(-26, -39, 34, 6);
 
     // Floorboard
     ctx.fillStyle = '#334155';
@@ -4781,10 +4973,15 @@
     ctx.strokeStyle = '#1e2433';
     ctx.lineWidth = 3.5;
 
-    // Classic green body + yellow canopy
+    // Classic green body + yellow canopy with 2.5D glossy highlight
     ctx.fillStyle = '#16a34a';
     roundRect(ctx, -60, -56, 120, 42, 12);
     ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.fillRect(-52, -52, 104, 8);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.2)';
+    ctx.fillRect(-56, -24, 112, 9);
+    roundRect(ctx, -60, -56, 120, 42, 12);
     ctx.stroke();
 
     ctx.fillStyle = '#facc15';
@@ -4876,19 +5073,32 @@
     }
 
     ctx.save();
+    // Grounded 2.5D contact shadow under stumps
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(STUMPS_X, GROUND_Y + 3, 20, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.strokeStyle = '#1e2433';
     ctx.lineWidth = 2.5;
     [-8, 0, 8].forEach((ox) => {
       ctx.fillStyle = '#e8c382';
       ctx.fillRect(STUMPS_X + ox - 3.5, GROUND_Y - STUMP_H, 7, STUMP_H);
+      // Cylindrical highlight & shade on each stump
+      ctx.fillStyle = 'rgba(255, 248, 220, 0.55)';
+      ctx.fillRect(STUMPS_X + ox - 2.5, GROUND_Y - STUMP_H + 1, 2.2, STUMP_H - 2);
+      ctx.fillStyle = 'rgba(120, 53, 15, 0.28)';
+      ctx.fillRect(STUMPS_X + ox + 1.2, GROUND_Y - STUMP_H + 1, 2, STUMP_H - 2);
       ctx.strokeRect(STUMPS_X + ox - 3.5, GROUND_Y - STUMP_H, 7, STUMP_H);
       // Tape stripe
       ctx.fillStyle = '#ef4444';
       ctx.fillRect(STUMPS_X + ox - 3, GROUND_Y - STUMP_H + 14, 6, 8);
     });
-    // Bails
+    // Bails with top highlight
     ctx.fillStyle = '#facc15';
     ctx.fillRect(STUMPS_X - 11, GROUND_Y - STUMP_H - 5, 22, 6);
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.fillRect(STUMPS_X - 10, GROUND_Y - STUMP_H - 4, 20, 2);
     ctx.strokeRect(STUMPS_X - 11, GROUND_Y - STUMP_H - 5, 22, 6);
     ctx.restore();
   }
@@ -4916,12 +5126,19 @@
     ctx.lineTo(14, -4);
     ctx.stroke();
 
-    // Green jersey
+    // Green jersey with 2.5D shading
     ctx.fillStyle = '#16a34a';
     ctx.strokeStyle = '#1e2433';
     ctx.lineWidth = 3;
     roundRect(ctx, -14, -56, 28, 32, 9);
     ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    roundRect(ctx, -12, -54, 8, 28, 5);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.2)';
+    roundRect(ctx, 5, -54, 8, 28, 5);
+    ctx.fill();
+    roundRect(ctx, -14, -56, 28, 32, 9);
     ctx.stroke();
 
     // Gloves outstretched
@@ -4992,12 +5209,19 @@
     ctx.fill();
     ctx.stroke();
 
-    // Torso (Bright Royal Blue & Saffron Indian Gully Jersey!)
+    // Torso (Bright Royal Blue & Saffron Indian Gully Jersey with 2.5D cylindrical shading!)
     ctx.fillStyle = '#2563eb';
     ctx.strokeStyle = '#1e2433';
     ctx.lineWidth = 3;
     roundRect(ctx, -15, -72, 30, 42, 10);
     ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    roundRect(ctx, -13, -70, 9, 38, 6);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+    roundRect(ctx, 6, -70, 8, 38, 6);
+    ctx.fill();
+    roundRect(ctx, -15, -72, 30, 42, 10);
     ctx.stroke();
     // Saffron chest stripe
     ctx.fillStyle = '#ff7a18';
@@ -5084,13 +5308,16 @@
     ctx.strokeRect(-3.5, 16, 7, 16);
     ctx.fillStyle = '#facc15';
     ctx.fillRect(-3.5, 24, 7, 5);
-    // Willow bat blade!
+    // Willow bat blade (2.5D bevel edge shading!)
     ctx.fillStyle = '#f5c77e';
     roundRect(ctx, -8.5, 31, 17, 46, 5);
     ctx.fill();
-    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 251, 235, 0.55)';
+    ctx.fillRect(-6.5, 34, 4.5, 39);
     ctx.fillStyle = '#d99b4a';
-    ctx.fillRect(-2, 34, 4, 38);
+    ctx.fillRect(0.5, 34, 6, 39);
+    roundRect(ctx, -8.5, 31, 17, 46, 5);
+    ctx.stroke();
     ctx.restore();
 
     ctx.restore();
@@ -5122,12 +5349,19 @@
     ctx.lineTo(10 + stride, -4);
     ctx.stroke();
 
-    // Red gully jersey
+    // Red gully jersey with 2.5D shading
     ctx.fillStyle = '#ef4444';
     ctx.strokeStyle = '#1e2433';
     ctx.lineWidth = 3;
     roundRect(ctx, -14, -70, 28, 40, 10);
     ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    roundRect(ctx, -12, -68, 8, 36, 5);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+    roundRect(ctx, 5, -68, 8, 36, 5);
+    ctx.fill();
+    roundRect(ctx, -14, -70, 28, 40, 10);
     ctx.stroke();
 
     // Head & headband
@@ -5293,7 +5527,7 @@
     ctx.fill();
     ctx.stroke();
 
-    // White curved tennis seam
+    // White curved tennis seam + crisp 3D specular glint
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -5302,6 +5536,10 @@
     ctx.beginPath();
     ctx.arc(6, 0, ball.r * 0.72, Math.PI - 0.9, Math.PI + 0.9);
     ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.beginPath();
+    ctx.arc(-3.5, -3.5, 2.3, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -5397,9 +5635,33 @@
 
     // Mode selection buttons (all functional!)
     els.modeQuick.addEventListener('click', () => {
+      state.gameMode = 'quick';
+      syncModeSwitchUI();
       closeModal(els.modalModes);
       openMapSelect();
     });
+    if (els.modeEndless) {
+      els.modeEndless.addEventListener('click', () => {
+        state.gameMode = 'endless';
+        syncModeSwitchUI();
+        closeModal(els.modalModes);
+        openMapSelect();
+      });
+    }
+    if (els.mapsModeQuick) {
+      els.mapsModeQuick.addEventListener('click', () => {
+        Sound.click();
+        state.gameMode = 'quick';
+        syncModeSwitchUI();
+      });
+    }
+    if (els.mapsModeEndless) {
+      els.mapsModeEndless.addEventListener('click', () => {
+        Sound.click();
+        state.gameMode = 'endless';
+        syncModeSwitchUI();
+      });
+    }
     els.modePractice.addEventListener('click', () => {
       Sound.click();
       showToast('🎯 Practice Mode is coming soon! Try Quick Match now.');

@@ -7,7 +7,7 @@
   <meta name="description" content="Gully Cricket — A vibrant 2D cartoon Indian street cricket game built with HTML5 Canvas and vanilla JavaScript." />
   <title>GULLY CRICKET — Indian Street Cricket</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
-  <link rel="stylesheet" href="style.css?v=3" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
   <div id="game-shell" class="game-shell">
@@ -101,7 +101,7 @@
             <span id="hud-runs" class="hud-runs">0</span><span class="score-slash">/</span><span id="hud-wickets" class="hud-wickets">0</span>
           </div>
           <div class="score-meta">
-            <span>OV <strong id="hud-overs">0.0</strong>/2.0</span>
+            <span>OV <strong id="hud-overs">0.0</strong><span id="hud-overs-max">/2.0</span></span>
             <span class="dot-sep">•</span>
             <span id="hud-crr">RR 0.0</span>
           </div>
@@ -109,7 +109,7 @@
 
         <div class="target-pill">
           <div class="target-row">
-            <span class="target-label">TARGET</span>
+            <span id="hud-target-label" class="target-label">TARGET</span>
             <strong id="hud-target">24</strong>
           </div>
           <div id="hud-equation" class="target-eq">Need 24 in 12 balls</div>
@@ -167,6 +167,19 @@
                 <span class="badge badge-live">PLAYABLE</span>
               </div>
               <p>2 Overs • 3 Wickets • Chase the neighbourhood target to rule the gully!</p>
+            </div>
+            <span class="mode-arrow">▶</span>
+          </button>
+
+          <button id="mode-endless" class="mode-card mode-active mode-endless-card" type="button">
+            <div class="mode-icon">♾️</div>
+            <div class="mode-info">
+              <div class="mode-name-row">
+                <strong>Endless Mode</strong>
+                <span class="badge badge-live">PLAYABLE</span>
+                <span id="mode-endless-best" class="badge badge-best">BEST: 0</span>
+              </div>
+              <p>10 Wickets • No Target • Bat forever and chase your all-time high score!</p>
             </div>
             <span class="mode-arrow">▶</span>
           </button>
@@ -369,6 +382,10 @@
               <span id="stat-best" class="stat-val">0</span>
               <span class="stat-lbl">High Score</span>
             </div>
+            <div class="stat-box stat-box-wide">
+              <span id="stat-endless-best" class="stat-val">0</span>
+              <span class="stat-lbl">Endless High Score</span>
+            </div>
           </div>
 
           <p class="about-note">
@@ -400,6 +417,10 @@
           <button class="modal-close" data-close="modal-maps" type="button" aria-label="Close">✕</button>
         </div>
         <div class="modal-body">
+          <div class="mode-switch-bar" role="radiogroup" aria-label="Game Mode">
+            <button id="maps-mode-quick" class="mode-switch-btn active" type="button">⚡ Quick Match (2 Ov)</button>
+            <button id="maps-mode-endless" class="mode-switch-btn" type="button">♾️ Endless (10W)</button>
+          </div>
           <p class="maps-subtitle">Pick your Indian neighbourhood! Watch out for <strong>Angry Aunty</strong> &amp; her breakable window on every map.</p>
           <div id="map-cards-grid" class="map-cards-grid"></div>
         </div>
@@ -452,7 +473,7 @@
           <div class="rs-vs">VS</div>
           <div class="rs-target">
             <span id="res-target">24</span>
-            <small>Target</small>
+            <small id="res-target-label">Target</small>
           </div>
         </div>
 
@@ -481,6 +502,6 @@
     </div>
   </div>
 
-  <script src="game.js?v=3" defer></script>
+  <script src="game.js?v=5" defer></script>
 </body>
 </html>
